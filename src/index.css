@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "Slackey", "Plus Jakarta Sans", system-ui, sans-serif;
+
+  --color-nisia-bg: #FAF6F0;
+  --color-nisia-purple: #6B0F62;
+  --color-nisia-purple-dark: #2E082B;
+  --color-nisia-pink: #F78AD0;
+  --color-nisia-orange: #F47B20;
+  --color-nisia-lime: #9CC322;
+  --color-nisia-ink: #1F1F1F;
+}
+
+@layer base {
+  html,
+  body {
+    overflow-x: hidden;
+    background-color: #FAF6F0;
+    color: #1F1F1F;
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  }
+}
+
+.font-slackey {
+  font-family: "Slackey", cursive, sans-serif;
+  font-weight: 400;
+}
+
+.nisia-card {
+  background-color: #FFFFFF;
+  border: 1.5px solid #1F1F1F;
+  border-radius: 1rem;
+}
+
+.nisia-btn-primary {
+  background-color: #6B0F62;
+  color: #FFFFFF;
+  border: 1.5px solid #1F1F1F;
+  border-radius: 9999px;
+  font-weight: 700;
+  transition: opacity 0.15s ease;
+}
+
+.nisia-btn-primary:hover {
+  opacity: 0.92;
+}
+
+.nisia-btn-secondary {
+  background-color: #FAF6F0;
+  color: #1F1F1F;
+  border: 1.5px solid #1F1F1F;
+  border-radius: 9999px;
+  font-weight: 700;
+  transition: background-color 0.15s ease;
+}
+
+.nisia-btn-secondary:hover {
+  background-color: rgba(247, 138, 208, 0.25);
+}
