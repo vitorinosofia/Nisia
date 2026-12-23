@@ -1,28 +1,64 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, User } from 'lucide-react';
 
-export function TopBar() {
-  return (
-    <div className="w-full bg-[#FAF6F0] border-b-[1.5px] border-[#1F1F1F] px-4 sm:px-8 py-3.5">
-      <div className="relative flex items-center justify-between min-h-[40px]">
-        <div className="hidden md:block w-36" aria-hidden="true" />
+interface TopBarProps {
+  variant?: 'home' | 'default';
+  centerSlot?: ReactNode;
+}
 
+export function TopBar({ variant = 'default', centerSlot }: TopBarProps) {
+  if (variant === 'home') {
+    return (
+      <div className="max-w-[1440px] mx-auto px-5 lg:px-16 pt-3 pb-1.5 grid grid-cols-3 items-center">
+        {/* Espaçador esquerdo para centralizar perfeitamente a marca no meio */}
+        <div aria-hidden="true" />
+
+        {/* Marca centralizada */}
         <Link
           to="/"
-          className="md:absolute md:left-1/2 md:-translate-x-1/2 text-2xl sm:text-3xl font-black tracking-tight text-[#6B0F62] flex items-center gap-1.5"
+          className="justify-self-center text-[24px] lg:text-[32px] font-extrabold leading-[1.25] tracking-[-0.07em] text-[#6B0F62] flex items-center gap-1.5"
         >
-          <span className="text-2xl sm:text-3xl leading-none" aria-hidden="true">✳</span>
-          <span className="font-slackey font-normal">nísia</span>
+          <span aria-hidden="true">✳</span>
+          <span>nísia</span>
         </Link>
 
+        {/* Botão verde-limão à direita */}
         <Link
           to="/perfil"
-          className="bg-[#9CC322] text-[#1F1F1F] border-[1.5px] border-[#1F1F1F] rounded-full px-4 sm:px-5 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 hover:opacity-95 transition-opacity shrink-0"
+          className="justify-self-end bg-[#9CC322] text-[#6B0F62] border-[1.5px] border-[#1F1F1F] rounded-full px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 hover:opacity-95 transition-opacity"
         >
           <span>Entrar / Criar conta</span>
-          <ArrowUpRight className="w-4 h-4" />
+          
         </Link>
       </div>
+    );
+  }
+
+  return (
+    <div className="w-full flex items-center justify-between gap-4">
+      {/* Marca à esquerda */}
+      <Link
+        to="/"
+        className="text-[24px] lg:text-[32px] font-extrabold leading-[1.25] tracking-[-0.07em] text-[#6B0F62] flex items-center gap-1.5 shrink-0"
+      >
+        <span aria-hidden="true">✳</span>
+        <span>nísia</span>
+      </Link>
+
+      {/* Pílula rosa no centro (desktop) */}
+      <div className="hidden lg:flex justify-center flex-1">
+        {centerSlot}
+      </div>
+
+      {/* Meu perfil à direita (fundo lilás suave #F2E8F0 igual ao print) */}
+      <Link
+        to="/perfil"
+        className="bg-[#F2E8F0] text-[#6B0F62] rounded-full px-4 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 hover:bg-[#F4E7F1] transition-colors"
+      >
+        <span>Meu perfil</span>
+        <User className="w-3.5 h-3.5" />
+      </Link>
     </div>
   );
 }

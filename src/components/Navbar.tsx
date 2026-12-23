@@ -1,20 +1,37 @@
+import { useLocation } from 'react-router-dom';
 import { TopBar } from './TopBar';
 import { NavPill } from './NavPill';
 
 export function Navbar() {
+  const { pathname } = useLocation();
+  const isHome = pathname === '/';
+
   return (
-    <header className="w-full relative z-20">
-      <TopBar />
-
-      {/* Mobile: barra logo abaixo do topo */}
-      <div className="px-4 pt-3 flex justify-center lg:hidden">
-        <NavPill />
+    <header className="w-full relative z-30 bg-[#FAF6F0]">
+      <div className="w-full border-b border-[#1F1F1F]">
+        {isHome ? (
+          <TopBar variant="home" />
+        ) : (
+          <div className="max-w-[1440px] mx-auto px-5 lg:px-16 py-3.5">
+            <TopBar
+              variant="default"
+              centerSlot={<NavPill className="lg:w-[min(760px,56vw)]" />}
+            />
+          </div>
+        )}
       </div>
 
-      {/* Desktop: flutuando abaixo da linha do header, por cima do hero */}
-      <div className="hidden lg:flex justify-center w-full absolute left-0 top-full mt-5 pointer-events-none">
-        <NavPill className="pointer-events-auto" />
+      {/* Mobile: sempre abaixo da linha preta, sem rolagem */}
+      <div className="w-full px-3 pt-2.5 pb-3 flex justify-center lg:hidden">
+        <NavPill className="max-w-full" />
       </div>
+
+      {/* Desktop na Home: abaixo da linha preta, sobrepondo o início do hero */}
+      {isHome && (
+        <div className="hidden lg:flex justify-center w-full absolute left-0 top-full mt-3 pointer-events-none">
+          <NavPill className="pointer-events-auto lg:w-fit lg:px-9" />
+        </div>
+      )}
     </header>
   );
 }

@@ -13,7 +13,7 @@ export function NavPill({ className = '' }: { className?: string }) {
   return (
     <nav
       aria-label="Navegação principal"
-      className={`flex items-center justify-between lg:justify-center gap-4 sm:gap-8 overflow-x-auto bg-[#F78AD0] border-[1.5px] border-[#1F1F1F] rounded-full px-5 sm:px-9 py-2.5 sm:py-3 max-w-full w-max ${className}`}
+      className={`flex flex-nowrap items-center justify-between lg:justify-center lg:gap-8 bg-[#F78AD0] border border-[#1F1F1F] rounded-full px-1.5 sm:px-5 lg:px-9 py-1.5 lg:py-2.5 w-full lg:w-fit ${className}`}
     >
       {NAV_ITEMS.map((item) => {
         const isActive = pathname === item.path;
@@ -21,10 +21,11 @@ export function NavPill({ className = '' }: { className?: string }) {
           <Link
             key={item.path}
             to={item.path}
-            className={`text-xs sm:text-sm font-bold px-2 py-0.5 whitespace-nowrap transition-colors ${
+            aria-current={isActive ? 'page' : undefined}
+            className={`text-[9.5px] min-[380px]:text-[10.5px] sm:text-xs lg:text-[15px] px-1.5 sm:px-2 py-1 rounded-full whitespace-nowrap transition-colors ${
               isActive
-                ? 'underline underline-offset-4 text-[#1F1F1F]'
-                : 'text-[#1F1F1F]/90 hover:text-[#1F1F1F]'
+                ? 'bg-[#32112D] text-[#FFFDFA] font-extrabold lg:bg-transparent lg:text-[#1F1F1F] lg:underline lg:underline-offset-4'
+                : 'text-[#1F1F1F] font-bold hover:text-[#32112D]'
             }`}
           >
             {item.label}

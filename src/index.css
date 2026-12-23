@@ -4,13 +4,38 @@
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-display: "Slackey", "Plus Jakarta Sans", system-ui, sans-serif;
 
-  --color-nisia-bg: #FAF6F0;
-  --color-nisia-purple: #6B0F62;
-  --color-nisia-purple-dark: #2E082B;
-  --color-nisia-pink: #F78AD0;
-  --color-nisia-orange: #F47B20;
-  --color-nisia-lime: #9CC322;
-  --color-nisia-ink: #1F1F1F;
+  /* Superfícies e textos */
+  --color-bg-canvas: #FAF6F0;
+  --color-bg-surface: #FFFDFA;
+  --color-bg-dark: #32112D;
+  --color-text-primary: #251823;
+  --color-text-secondary: #57454F;
+
+  /* Marca e acentos editoriais */
+  --color-brand-plum: #6B0F62;
+  --color-accent-pink: #F78AD0;
+  --color-accent-lime: #9CC322;
+  --color-accent-orange: #F47B20;
+  --color-support-consent: #F4E7F1;
+  --color-support-profile: #F2E8F0;
+
+  /* Bordas */
+  --color-border-default: #DACECA;
+  --color-border-resume-alt: #D5C8C6;
+  --color-border-editorial: #1F1F1F;
+
+  /* Estados semânticos */
+  --color-status-ok-bg: #EFF5D7;
+  --color-status-ok-fg: #354707;
+  --color-status-gap-bg: #FCEBD9;
+  --color-status-gap-fg: #6D310D;
+  --color-status-danger-bg: #FCE9EB;
+  --color-status-danger-fg: #8E213C;
+
+  /* Prévia do currículo */
+  --color-resume-paper: #FFFFFF;
+  --color-resume-bg: #F0E8E3;
+  --color-resume-divider: #C9BCB9;
 }
 
 @layer base {
@@ -18,7 +43,7 @@
   body {
     overflow-x: hidden;
     background-color: #FAF6F0;
-    color: #1F1F1F;
+    color: #251823;
     font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   }
 }
@@ -29,17 +54,30 @@
 }
 
 .nisia-card {
-  background-color: #FFFFFF;
-  border: 1.5px solid #1F1F1F;
-  border-radius: 1rem;
+  background-color: #FFFDFA;
+  border: 1px solid #DACECA;
+  border-radius: 18px;
+}
+
+.nisia-editorial-card {
+  background-color: #FFFDFA;
+  border: 1px solid #1F1F1F;
+  border-radius: 18px;
 }
 
 .nisia-btn-primary {
+  min-height: 44px;
   background-color: #6B0F62;
-  color: #FFFFFF;
-  border: 1.5px solid #1F1F1F;
+  color: #FFFDFA;
+  border: 1px solid #6B0F62;
   border-radius: 9999px;
+  font-size: 13px;
   font-weight: 700;
+  padding: 0 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   transition: opacity 0.15s ease;
 }
 
@@ -48,14 +86,37 @@
 }
 
 .nisia-btn-secondary {
-  background-color: #FAF6F0;
-  color: #1F1F1F;
-  border: 1.5px solid #1F1F1F;
+  min-height: 44px;
+  background-color: #FFFDFA;
+  color: #251823;
+  border: 1px solid #1F1F1F;
   border-radius: 9999px;
+  font-size: 13px;
   font-weight: 700;
+  padding: 0 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   transition: background-color 0.15s ease;
 }
 
 .nisia-btn-secondary:hover {
-  background-color: rgba(247, 138, 208, 0.25);
+  background-color: #F4E7F1;
+}
+
+.nisia-input {
+  width: 100%;
+  background-color: #FFFDFA;
+  color: #251823;
+  border: 1px solid #DACECA;
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 14px;
+  transition: border-color 0.15s ease;
+}
+
+.nisia-input:focus {
+  outline: none;
+  border-color: #6B0F62;
 }

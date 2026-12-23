@@ -7,6 +7,7 @@ interface PageHeaderProps {
   badgeText?: string;
   badgeColor?: 'lime' | 'orange' | 'pink';
   badgeIcon?: ReactNode;
+  variant?: 'catalog' | 'journey';
 }
 
 const BADGE_BG = {
@@ -22,24 +23,30 @@ export function PageHeader({
   badgeText,
   badgeColor = 'lime',
   badgeIcon,
+  variant = 'catalog',
 }: PageHeaderProps) {
+  const titleSize =
+    variant === 'catalog'
+      ? 'text-[40px] lg:text-[64px] tracking-[-0.03em] lg:tracking-[-0.05em]'
+      : 'text-[36px] lg:text-[58px] tracking-[-0.03em] lg:tracking-[-0.05em]';
+
   return (
-    <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6 sm:mb-10">
+    <div className="flex flex-col md:flex-row md:items-end justify-between gap-8 mb-10">
       <div>
-        <p className="text-[11px] sm:text-xs font-bold tracking-widest uppercase text-[#1F1F1F]/70">
+        <p className="text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.09em] text-[#57454F]">
           {eyebrow}
         </p>
-        <h1 className="text-3xl sm:text-5xl font-extrabold text-[#6B0F62] mt-1 leading-tight">
+        <h1 className={`${titleSize} font-extrabold leading-[1.08] text-[#251823] mt-1.5`}>
           {title}
         </h1>
-        <p className="text-sm sm:text-base text-[#1F1F1F]/80 mt-2 max-w-2xl">
+        <p className="text-sm sm:text-[16px] leading-[1.42] text-[#57454F] mt-3 max-w-2xl">
           {subtitle}
         </p>
       </div>
 
       {badgeText && (
         <div
-          className={`${BADGE_BG[badgeColor]} border-[1.5px] border-[#1F1F1F] rounded-xl px-3.5 sm:px-4 py-2 text-xs font-extrabold uppercase tracking-wide inline-flex items-center gap-2 self-start`}
+          className={`${BADGE_BG[badgeColor]} text-[#251823] border border-[#1F1F1F] rounded-[14px] px-4 py-2.5 text-xs font-extrabold uppercase tracking-wide inline-flex items-center gap-2 self-start shrink-0`}
         >
           {badgeIcon}
           <span>{badgeText}</span>
