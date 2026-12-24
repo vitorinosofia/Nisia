@@ -120,3 +120,21 @@
   outline: none;
   border-color: #6B0F62;
 }
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #1f1f1f !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .lesson-print-area {
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+    background: #ffffff !important;
+  }
+}
