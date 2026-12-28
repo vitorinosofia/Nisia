@@ -46,6 +46,12 @@ export interface PerguntaProva {
   explicacao: string;
 }
 
+export interface AtividadeEscrita {
+  enunciado: string;
+  placeholder: string;
+  pontosChave: string[];
+}
+
 export interface Aula {
   id: string;
   tipoAtividade: TipoAtividade; // 'aula' = leitura aprofundada | 'desafio' = bloco só de prática/prova
@@ -55,6 +61,7 @@ export interface Aula {
   secoes: SecaoTexto[];
   checkpoint?: string[];
   perguntaProva?: PerguntaProva;
+  atividadeEscrita?: AtividadeEscrita;
   midia?: MidiaAula;
   desafio?: DesafioAula;
 }

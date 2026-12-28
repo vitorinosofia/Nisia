@@ -17,7 +17,7 @@ interface MatchedSkill {
 interface MissingSkill {
   skill: string;
   reason: string;
-  priority?: string;
+  priority?: 'alta' | 'média' | 'baixa' | string;
 }
 
 interface StudyPlanItem {
@@ -35,26 +35,30 @@ interface AnalysisResult {
   study_plan?: StudyPlanItem[];
 }
 
-interface ResultadoState {
+export interface ResultState {
   analysis?: AnalysisResult;
+  jobTitle?: string;
   jobSubtitle?: string;
+  jobUrl?: string;
   jobDescription?: string;
   resumeText?: string;
 }
 
-export function Resultado() {
-  const { state } = useLocation() as { state?: ResultadoState };
+export function Result() {
+  const { state } = useLocation() as { state?: ResultState };
   const analysis = state?.analysis;
 
   const rawScore = typeof analysis?.match_score === 'number' ? analysis.match_score : 75;
   const clampedScore = Math.max(0, Math.min(100, Math.round(rawScore)));
 
-  // 4 segmentos na barra horizontal como no print do Figma
   const totalSegments = 4;
   const filledSegments = Math.max(
     clampedScore > 0 ? 1 : 0,
     Math.min(totalSegments, Math.round((clampedScore / 100) * totalSegments)),
   );
+
+  const resolvedJobTitle =
+    state?.jobTitle?.trim() || state?.jobSubtitle?.trim() || undefined;
 
   const scoreHeadline =
     analysis?.headline ||
@@ -68,7 +72,6 @@ export function Resultado() {
   const missingSkills: MissingSkill[] = analysis?.missing_skills ?? [];
   const studyPlan: StudyPlanItem[] = analysis?.study_plan ?? [];
 
-  // Regra do guia: 1ª etapa aberta por padrão, demais recolhidas
   const [openSteps, setOpenSteps] = useState<Record<number, boolean>>({ 0: true });
 
   function toggleStep(idx: number) {
@@ -76,10 +79,8 @@ export function Resultado() {
   }
 
   return (
-    <div className="w-full space-y-8 sm:space-y-10">
-      {/* Container superior alinhado ao grid (1312px desktop / 20px mobile) */}
+    <div className="w-full space-y-8 sm:space-y-10 overflow-x-clip">
       <div className="w-full max-w-[1312px] mx-auto px-5 lg:px-0 pt-6 sm:pt-10 space-y-7 sm:space-y-9">
-        {/* Cabeçalho */}
         <header className="space-y-2">
           <p className="text-[11px] sm:text-[12px] font-extrabold uppercase tracking-[0.09em] text-[#6B0F62]">
             Análise / Resultado
@@ -88,20 +89,18 @@ export function Resultado() {
             Seu resultado de compatibilidade
           </h1>
           <p className="text-[13px] sm:text-[15px] text-[#57454F] leading-[1.4]">
-            {state?.jobSubtitle
-              ? `${state.jobSubtitle} · Leitura baseada apenas nas evidências do currículo`
+            {resolvedJobTitle
+              ? `${resolvedJobTitle} · Leitura baseada apenas nas evidências do currículo`
               : 'Leitura baseada apenas nas evidências presentes no currículo informado'}
           </p>
         </header>
 
-        {/* Painel escuro de compatibilidade (#32112D) com selo verde-limão (#9CC322) */}
         <section
           aria-label="Pontuação de compatibilidade"
           className="bg-[#32112D] border border-[#1F1F1F] rounded-[20px] p-5 sm:p-7 flex flex-col md:flex-row items-stretch md:items-center gap-5 sm:gap-7"
         >
-          {/* Bloco numérico verde-limão */}
           <div className="bg-[#9CC322] text-[#251823] rounded-[16px] px-6 py-5 sm:px-7 sm:py-6 flex flex-col justify-center shrink-0 md:min-w-[205px]">
-            <span className="text-[44px] sm:text-[56px] font-extrabold leading-none tracking-[-0.04em]">
+            <span className="Slackey text-[44px] sm:text-[56px] font-extrabold leading-none tracking-[-0.04em]">
               {clampedScore}%
             </span>
             <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.08em] mt-2">
@@ -109,8 +108,7 @@ export function Resultado() {
             </span>
           </div>
 
-          {/* Título, justificativa e barra segmentada de 4 partes */}
-          <div className="flex-1 space-y-3.5">
+          <div className="flex-1 space-y-3.5 min-w-0">
             <div className="space-y-1.5">
               <h2 className="text-[22px] sm:text-[28px] font-extrabold text-[#FAF6F0] leading-[1.15]">
                 {scoreHeadline}
@@ -138,10 +136,23 @@ export function Resultado() {
                 />
               ))}
             </div>
+
+            {state?.jobUrl && (
+              <div className="pt-1">
+                <a
+                  href={state.jobUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F78AD0] underline underline-offset-4 hover:text-[#FAF6F0]"
+                >
+                  <span>Abrir anúncio original da vaga</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+              </div>
+            )}
           </div>
         </section>
 
-        {/* Onde seu currículo se encaixa */}
         <section aria-labelledby="fit-section-title" className="space-y-4">
           <h2
             id="fit-section-title"
@@ -151,7 +162,6 @@ export function Resultado() {
           </h2>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 items-start">
-            {/* Cartão esquerdo: Pontos compatíveis (cabeçalho #EFF5D7) */}
             <div className="bg-[#FFFDFA] border border-[#DACECA] rounded-[18px] overflow-hidden">
               <div className="bg-[#EFF5D7] px-5 py-3.5 flex items-center gap-2 text-[#354707] border-b border-[#DACECA]/60">
                 <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -182,7 +192,6 @@ export function Resultado() {
               </div>
             </div>
 
-            {/* Cartão direito: O que falta desenvolver (cabeçalho #FCEBD9) */}
             <div className="bg-[#FFFDFA] border border-[#DACECA] rounded-[18px] overflow-hidden">
               <div className="bg-[#FCEBD9] px-5 py-3.5 flex items-center gap-2 text-[#6D310D] border-b border-[#DACECA]/60">
                 <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -216,7 +225,6 @@ export function Resultado() {
         </section>
       </div>
 
-      {/* Faixa de largura total: Seu plano de estudos (#F4E7F1) */}
       <section
         aria-labelledby="study-plan-title"
         className="w-full bg-[#F4E7F1] border-y border-[#DACECA] py-8 sm:py-11"
@@ -279,7 +287,7 @@ export function Resultado() {
                     </button>
 
                     {isOpen && (
-                      <div className="px-4 pb-4 sm:px-5 sm:pb-5 pl-15.5 sm:pl-16.5 space-y-3">
+                      <div className="px-4 pb-4 sm:px-5 sm:pb-5 pl-14 sm:pl-16 space-y-3">
                         <ul className="space-y-1.5 text-[13px] sm:text-[14px] text-[#57454F] leading-[1.45]">
                           {item.steps.map((step, sIdx) => (
                             <li key={sIdx}>{step}</li>
@@ -314,7 +322,6 @@ export function Resultado() {
         </div>
       </section>
 
-      {/* Banner inferior verde-limão (#9CC322) */}
       <div className="w-full max-w-[1312px] mx-auto px-5 lg:px-0 pb-8 sm:pb-12">
         <section className="bg-[#9CC322] border border-[#1F1F1F] rounded-[18px] px-5 py-4 sm:px-6 sm:py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="space-y-1">
@@ -329,8 +336,12 @@ export function Resultado() {
           <Link
             to="/curriculo/adaptar"
             state={{
+              jobTitle: resolvedJobTitle,
+              jobUrl: state?.jobUrl,
               jobDescription: state?.jobDescription,
               resumeText: state?.resumeText,
+              matchedSkills,
+              missingSkills,
             }}
             className="min-h-[44px] w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 bg-[#FFFDFA] text-[#251823] border border-[#1F1F1F] rounded-full px-5 text-[13px] font-bold hover:bg-[#FAF6F0] transition-colors"
           >

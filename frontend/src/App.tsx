@@ -1,10 +1,11 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Navigate, Routes, Route } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { Home } from './pages/Home';
 import { Auth } from './pages/Auth';
 import { Analise } from './pages/Analysis';
-import { Resultado } from './pages/Result';
-import { Vagas } from './pages/Jobs';
+import { Result } from './pages/Result';
+import { ResumeAdapt } from './pages/ResumeAdapt';
+import { Jobs } from './pages/Jobs';
 import { Tracks } from './pages/Tracks';
 import { TrilhaDetalhe } from './pages/TrackDetail';
 import { Cursos } from './pages/Courses';
@@ -18,8 +19,10 @@ export function App() {
           <Route path="/" element={<Home />} />
           <Route path="/entrar" element={<Auth />} />
           <Route path="/analise" element={<Analise />} />
-          <Route path="/resultado" element={<Resultado />} />
-          <Route path="/vagas" element={<Vagas />} />
+          <Route path="/resultado" element={<Result />} />
+          <Route path="/curriculo/montar" element={<Navigate to="/perfil" replace />} />
+          <Route path="/curriculo/adaptar" element={<ResumeAdapt />} />
+          <Route path="/vagas" element={<Jobs />} />
           <Route path="/trilhas" element={<Tracks />} />
           <Route path="/trilhas/:slug" element={<TrilhaDetalhe />} />
           <Route path="/cursos" element={<Cursos />} />
