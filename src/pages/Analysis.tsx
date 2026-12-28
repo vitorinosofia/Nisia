@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
@@ -20,10 +20,17 @@ interface SavedResume {
   extracted_text: string;
 }
 
+interface AnaliseNavigationState {
+  jobTitle?: string;
+  jobDescription?: string;
+  jobUrl?: string;
+  sourceName?: string;
+}
+
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
 const SAMPLE_JOB_DESCRIPTION =
-  'Assistente de operações · Nível júnior\nOrganizar documentos, atender clientes e atualizar planilhas. É necessário usar tabelas dinâmicas e acompanhar indicadores semanais.';
+  'Desenvolvedora Front-end Júnior · Nível júnior\nConstruir interfaces responsivas com React, TypeScript e Tailwind CSS, consumir APIs REST e versionar código com Git.';
 
 async function extractFunctionErrorMessage(fnError: unknown): Promise<string> {
   if (!fnError || typeof fnError !== 'object') {
@@ -56,6 +63,12 @@ async function extractFunctionErrorMessage(fnError: unknown): Promise<string> {
 
 export function Analise() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const navState = (location.state as AnaliseNavigationState | null) ?? null;
+
+  const hasIncomingJob = Boolean(
+    navState?.jobDescription?.trim() || navState?.jobTitle?.trim() || navState?.jobUrl?.trim()
+  );
 
   const [savedResumes, setSavedResumes] = useState<SavedResume[]>([]);
   const [selectedResumeId, setSelectedResumeId] = useState('');
@@ -66,12 +79,26 @@ export function Analise() {
   const [showTextEditor, setShowTextEditor] = useState(false);
   const [extractionStatus, setExtractionStatus] = useState<'idle' | 'extracting' | 'done' | 'error'>('idle');
 
-  const [jobDescription, setJobDescription] = useState(SAMPLE_JOB_DESCRIPTION);
-  const [isUsingSample, setIsUsingSample] = useState(true);
+  const [jobTitle, setJobTitle] = useState(navState?.jobTitle?.trim() || '');
+  const [jobUrl, setJobUrl] = useState(navState?.jobUrl?.trim() || '');
+  const [jobDescription, setJobDescription] = useState(
+    navState?.jobDescription?.trim() || SAMPLE_JOB_DESCRIPTION
+  );
+  const [isUsingSample, setIsUsingSample] = useState(!navState?.jobDescription?.trim());
 
   const [consent, setConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (!navState) return;
+    if (navState.jobTitle?.trim()) setJobTitle(navState.jobTitle.trim());
+    if (navState.jobUrl?.trim()) setJobUrl(navState.jobUrl.trim());
+    if (navState.jobDescription?.trim()) {
+      setJobDescription(navState.jobDescription.trim());
+      setIsUsingSample(false);
+    }
+  }, [navState]);
 
   useEffect(() => {
     let active = true;
@@ -201,14 +228,17 @@ export function Analise() {
         resumeId = insertedResume.id;
       }
 
-      const firstLine = jobDescription.trim().split('\n')[0]?.slice(0, 80) || 'Vaga analisada';
+      const resolvedTitle =
+        jobTitle.trim() ||
+        jobDescription.trim().split('\n')[0]?.slice(0, 80) ||
+        'Vaga analisada';
 
       const { data: analysisData, error: fnError } = await supabase.functions.invoke('analyze-resume', {
         body: {
           resume_id: resumeId,
           resume_text: resumeText,
-          job_title: firstLine,
-          job_url: linkedinUrl.trim() || null,
+          job_title: resolvedTitle,
+          job_url: jobUrl.trim() || null,
           job_description: jobDescription.trim(),
         },
       });
@@ -233,7 +263,9 @@ export function Analise() {
       navigate('/resultado', {
         state: {
           analysis: analysisData,
-          jobSubtitle: firstLine,
+          jobTitle: resolvedTitle,
+          jobSubtitle: resolvedTitle,
+          jobUrl: jobUrl.trim() || undefined,
           jobDescription: jobDescription.trim(),
           resumeText,
         },
@@ -393,18 +425,54 @@ export function Analise() {
           {/* Cartão 02: A vaga que você quer */}
           <section className="bg-[#FFFDFA] border border-[#1F1F1F] rounded-[20px] p-5 sm:p-7 flex flex-col justify-between gap-4">
             <div className="space-y-4">
-              <div className="flex items-center gap-3">
-                <span className="inline-flex items-center justify-center w-8 h-7 rounded-[8px] bg-[#9CC322] border border-[#1F1F1F] text-[12px] font-extrabold text-[#251823] shrink-0">
-                  02
-                </span>
-                <h2 className="text-[20px] sm:text-[23px] font-extrabold text-[#251823] leading-tight">
-                  A vaga que você quer
-                </h2>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex items-center justify-center w-8 h-7 rounded-[8px] bg-[#9CC322] border border-[#1F1F1F] text-[12px] font-extrabold text-[#251823] shrink-0">
+                    02
+                  </span>
+                  <h2 className="text-[20px] sm:text-[23px] font-extrabold text-[#251823] leading-tight">
+                    A vaga que você quer
+                  </h2>
+                </div>
+                {hasIncomingJob && (
+                  <span className="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-[#EFF5D7] text-[#354707]">
+                    Preenchida da vaga
+                  </span>
+                )}
               </div>
 
               <p className="text-[13px] sm:text-[14px] text-[#57454F] leading-[1.4]">
                 Cole a descrição completa, incluindo requisitos e atividades.
               </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="job-title" className="block text-[11px] font-extrabold text-[#6B0F62] mb-1">
+                    Cargo da vaga
+                  </label>
+                  <input
+                    id="job-title"
+                    type="text"
+                    value={jobTitle}
+                    onChange={(e) => setJobTitle(e.target.value)}
+                    placeholder="Ex.: Desenvolvedora Front-end Júnior"
+                    className="nisia-input text-[13px]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="job-url" className="block text-[11px] font-extrabold text-[#6B0F62] mb-1">
+                    Link direto da vaga
+                  </label>
+                  <input
+                    id="job-url"
+                    type="url"
+                    value={jobUrl}
+                    onChange={(e) => setJobUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="nisia-input text-[13px]"
+                  />
+                </div>
+              </div>
 
               <div className="rounded-[14px] bg-[#FAF6F0] border border-[#DACECA] p-3.5 sm:p-4 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
@@ -427,7 +495,7 @@ export function Analise() {
 
                 <textarea
                   id="job-description"
-                  rows={7}
+                  rows={6}
                   value={jobDescription}
                   onChange={(e) => {
                     setJobDescription(e.target.value);
@@ -441,7 +509,7 @@ export function Analise() {
 
             <p className="text-[12px] text-[#57454F]">
               {isUsingSample
-                ? 'Exemplo preenchido para demonstrar a análise.'
+                ? 'Exemplo de TI preenchido para demonstrar a análise.'
                 : 'A análise compara apenas o que está escrito no currículo com os requisitos acima.'}
             </p>
           </section>

@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { User } from 'lucide-react';
+import { User, ArrowUpRight } from 'lucide-react';
+import { supabase } from '../lib/supabase';
 
 interface TopBarProps {
   variant?: 'home' | 'default';
@@ -8,6 +9,25 @@ interface TopBarProps {
 }
 
 export function TopBar({ variant = 'default', centerSlot }: TopBarProps) {
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (active) setIsLoggedIn(Boolean(data.session));
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active) setIsLoggedIn(Boolean(session));
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
   if (variant === 'home') {
     return (
       <div className="max-w-[1440px] mx-auto px-5 lg:px-16 pt-3 pb-1.5 grid grid-cols-3 items-center">
@@ -25,11 +45,15 @@ export function TopBar({ variant = 'default', centerSlot }: TopBarProps) {
 
         {/* Botão verde-limão à direita */}
         <Link
-          to="/perfil"
+          to={isLoggedIn ? '/perfil' : '/entrar'}
           className="justify-self-end bg-[#9CC322] text-[#6B0F62] border-[1.5px] border-[#1F1F1F] rounded-full px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 hover:opacity-95 transition-opacity"
         >
-          <span>Entrar / Criar conta</span>
-          
+          <span>{isLoggedIn ? 'Meu perfil' : 'Entrar / Criar conta'}</span>
+          {isLoggedIn ? (
+            <User className="w-3.5 h-3.5" aria-hidden="true" />
+          ) : (
+            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+          )}
         </Link>
       </div>
     );
@@ -51,13 +75,13 @@ export function TopBar({ variant = 'default', centerSlot }: TopBarProps) {
         {centerSlot}
       </div>
 
-      {/* Meu perfil à direita (fundo lilás suave #F2E8F0 igual ao print) */}
+      {/* Meu perfil ou Entrar à direita */}
       <Link
-        to="/perfil"
+        to={isLoggedIn ? '/perfil' : '/entrar'}
         className="bg-[#F2E8F0] text-[#6B0F62] rounded-full px-4 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 hover:bg-[#F4E7F1] transition-colors"
       >
-        <span>Meu perfil</span>
-        <User className="w-3.5 h-3.5" />
+        <span>{isLoggedIn ? 'Meu perfil' : 'Entrar'}</span>
+        <User className="w-3.5 h-3.5" aria-hidden="true" />
       </Link>
     </div>
   );

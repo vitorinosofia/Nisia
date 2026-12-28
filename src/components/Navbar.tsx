@@ -21,12 +21,12 @@ export function Navbar() {
         )}
       </div>
 
-      {/* Mobile: sempre abaixo da linha preta, sem rolagem */}
+      
       <div className="w-full px-3 pt-2.5 pb-3 flex justify-center lg:hidden">
         <NavPill className="max-w-full" />
       </div>
 
-      {/* Desktop na Home: abaixo da linha preta, sobrepondo o início do hero */}
+      
       {isHome && (
         <div className="hidden lg:flex justify-center w-full absolute left-0 top-full mt-3 pointer-events-none">
           <NavPill className="pointer-events-auto lg:w-fit lg:px-9" />
