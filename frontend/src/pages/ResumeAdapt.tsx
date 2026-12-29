@@ -4,10 +4,6 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  Check,
-  Copy,
-  Download,
-  FileText,
   Sparkles,
   Upload,
 } from 'lucide-react';
@@ -38,12 +34,6 @@ interface AdaptResponse {
   disclaimer?: string;
 }
 
-interface MergeResponse {
-  final_resume_text: string;
-  incorporated_gaps: string[];
-  remaining_notes: string[];
-}
-
 interface AdaptLocationState {
   jobTitle?: string;
   jobDescription?: string;
@@ -59,10 +49,26 @@ interface SavedResume {
 }
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
+const ADAPT_RESULT_STORAGE_KEY = 'nisia_adapt_result_v1';
+
+function formatAdaptError(rawMessage: string): string {
+  if (rawMessage === 'Failed to fetch') {
+    return 'Não foi possível conectar ao backend Python (http://127.0.0.1:8000). Verifique se o uvicorn está rodando.';
+  }
+  const normalized = rawMessage.toLowerCase();
+  if (
+    normalized.includes('503') ||
+    normalized.includes('unavailable') ||
+    normalized.includes('high demand')
+  ) {
+    return 'O modelo de IA está com alta demanda no momento. Tente novamente em alguns segundos.';
+  }
+  return rawMessage || 'Não foi possível gerar a versão adaptada.';
+}
 
 export function ResumeAdapt() {
   const navigate = useNavigate();
-  const { state } = useLocation() as { state?: AdaptLocationState };
+  const { state } = useLocation() as { state?: AdaptLocationState | null };
 
   const [savedResumes, setSavedResumes] = useState<SavedResume[]>([]);
   const [selectedResumeId, setSelectedResumeId] = useState('');
@@ -78,15 +84,7 @@ export function ResumeAdapt() {
   const [consent, setConsent] = useState(Boolean(state?.resumeText && state?.jobDescription));
   const [extracting, setExtracting] = useState(false);
   const [generating, setGenerating] = useState(false);
-  const [merging, setMerging] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const [adaptResult, setAdaptResult] = useState<AdaptResponse | null>(null);
-  const [draftText, setDraftText] = useState('');
-  const [gapAnswers, setGapAnswers] = useState<Record<string, string>>({});
-  const [mergeResult, setMergeResult] = useState<MergeResponse | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -105,17 +103,18 @@ export function ResumeAdapt() {
       if (!active || !data || data.length === 0) return;
       setSavedResumes(data);
 
-      if (!originalResumeText.trim()) {
-        setSelectedResumeId(data[0].id);
+      setSelectedResumeId((prevSelected) => {
+        if (prevSelected || state?.resumeText) return prevSelected;
         setActiveFileName(data[0].file_name);
-        setOriginalResumeText(data[0].extracted_text);
-      }
+        setOriginalResumeText((prevText) => prevText.trim() || data[0].extracted_text);
+        return data[0].id;
+      });
     })();
 
     return () => {
       active = false;
     };
-  }, [originalResumeText]);
+  }, [state?.resumeText]);
 
   async function handlePdfUpload(e: ChangeEvent<HTMLInputElement>) {
     const picked = e.target.files?.[0];
@@ -163,22 +162,9 @@ export function ResumeAdapt() {
     }
   }
 
-  function handleGoToDedicatedAdaptPage() {
-    navigate('/curriculo/adaptar', {
-      state: {
-        jobTitle: jobTitle.trim() || undefined,
-        jobDescription: jobDescription.trim() || undefined,
-        resumeText: originalResumeText.trim() || undefined,
-        matchedSkills,
-        missingSkills,
-      },
-    });
-  }
-
   async function handleGenerateDraft(e: FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
-    setMergeResult(null);
 
     if (!consent) {
       setErrorMsg('Marque a autorização de uso de dados para gerar a adaptação.');
@@ -203,85 +189,25 @@ export function ResumeAdapt() {
         missing_skills: missingSkills,
       })) as AdaptResponse;
 
-      setAdaptResult(response);
-      setDraftText(response.adapted_resume_draft);
-      setGapAnswers({});
+      const payload = {
+        adaptResult: response,
+        jobTitle: jobTitle.trim(),
+        jobDescription: jobDescription.trim(),
+        originalResumeText: originalResumeText.trim(),
+      };
+
+      try {
+        sessionStorage.setItem(ADAPT_RESULT_STORAGE_KEY, JSON.stringify(payload));
+      } catch {
+        // segue com state de navegação se storage estiver indisponível
+      }
+
+      navigate('/curriculo/adaptar/resultado', { state: payload });
     } catch (err) {
       const rawMessage = err instanceof Error ? err.message : '';
-      setErrorMsg(
-        rawMessage === 'Failed to fetch'
-          ? 'Não foi possível conectar ao backend Python (http://127.0.0.1:8000). Verifique se o uvicorn está rodando.'
-          : rawMessage || 'Não foi possível gerar a versão adaptada.',
-      );
+      setErrorMsg(formatAdaptError(rawMessage));
     } finally {
       setGenerating(false);
-    }
-  }
-
-  async function handleMergeAnswers() {
-    if (!draftText.trim()) return;
-    setErrorMsg(null);
-
-    const answered = Object.entries(gapAnswers)
-      .map(([gap, answer]) => ({ gap, answer: answer.trim() }))
-      .filter((item) => item.answer.length > 0);
-
-    if (answered.length === 0) {
-      setErrorMsg('Preencha ao menos uma resposta confirmada antes de integrar ao currículo.');
-      return;
-    }
-
-    setMerging(true);
-    try {
-      const merged = (await pythonApi.mergeResume({
-        adapted_resume_draft: draftText.trim(),
-        answers: answered,
-        job_title: jobTitle.trim() || null,
-      })) as MergeResponse;
-
-      setMergeResult(merged);
-      setDraftText(merged.final_resume_text);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Não foi possível integrar as respostas agora.',
-      );
-    } finally {
-      setMerging(false);
-    }
-  }
-
-  async function handleCopyText() {
-    if (!draftText.trim()) return;
-    await navigator.clipboard.writeText(draftText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2200);
-  }
-
-  async function handleDownloadPdf() {
-    if (draftText.trim().length < 20) return;
-    setExporting(true);
-    setErrorMsg(null);
-
-    try {
-      const { blob, filename } = await pythonApi.exportResumePdf({
-        final_resume_text: draftText.trim(),
-        job_title: jobTitle.trim() || null,
-      });
-
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Não foi possível gerar o PDF agora.',
-      );
-    } finally {
-      setExporting(false);
     }
   }
 
@@ -440,7 +366,7 @@ export function ResumeAdapt() {
             </div>
 
             <p className="text-[12px] text-[#57454F]">
-              Lacunas sem comprovação viram perguntas opcionais abaixo — nunca são inventadas no texto.
+              Lacunas sem comprovação viram perguntas opcionais na próxima tela — nunca são inventadas no texto.
             </p>
           </section>
         </div>
@@ -485,167 +411,6 @@ export function ResumeAdapt() {
           </button>
         </div>
       </form>
-
-      {adaptResult && (
-        <section aria-labelledby="adapted-draft-title" className="space-y-6 pt-2">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
-            <div className="lg:col-span-5 space-y-5">
-              <div className="bg-[#FFFDFA] border border-[#1F1F1F] rounded-[20px] p-5 sm:p-6 space-y-3">
-                <span className="inline-block rounded-full px-3 py-1 text-[11px] font-extrabold bg-[#EFF5D7] text-[#354707]">
-                  Evidências priorizadas
-                </span>
-                <h2
-                  id="adapted-draft-title"
-                  className="text-[20px] font-extrabold text-[#251823]"
-                >
-                  O que foi destacado para a vaga
-                </h2>
-                {adaptResult.highlights_prioritized.length > 0 ? (
-                  <ul className="space-y-2 text-[13px] text-[#57454F] leading-[1.45]">
-                    {adaptResult.highlights_prioritized.map((item, idx) => (
-                      <li key={idx} className="flex items-start gap-2">
-                        <Check className="w-4 h-4 text-[#354707] shrink-0 mt-0.5" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-[13px] text-[#57454F]">
-                    Texto reorganizado mantendo fielmente as informações originais.
-                  </p>
-                )}
-              </div>
-
-              {adaptResult.missing_prompts.length > 0 && (
-                <div className="bg-[#FFFDFA] border border-[#DACECA] rounded-[20px] p-5 sm:p-6 space-y-4">
-                  <div className="space-y-1">
-                    <span className="inline-block rounded-full px-3 py-1 text-[11px] font-extrabold bg-[#FCEBD9] text-[#6D310D]">
-                      Lacunas opcionais
-                    </span>
-                    <h3 className="text-[18px] font-extrabold text-[#251823]">
-                      Você já praticou algum destes pontos?
-                    </h3>
-                    <p className="text-[12px] text-[#57454F]">
-                      Responda apenas se tiver experiência real. O que ficar em branco não entra no currículo.
-                    </p>
-                  </div>
-
-                  <div className="space-y-3">
-                    {adaptResult.missing_prompts.map((prompt) => (
-                      <div key={prompt.gap} className="space-y-1">
-                        <label className="block text-[12px] font-extrabold text-[#251823]">
-                          {prompt.gap}:{' '}
-                          <span className="font-normal text-[#57454F]">{prompt.question}</span>
-                        </label>
-                        <input
-                          type="text"
-                          value={gapAnswers[prompt.gap] ?? ''}
-                          onChange={(e) =>
-                            setGapAnswers((prev) => ({
-                              ...prev,
-                              [prompt.gap]: e.target.value,
-                            }))
-                          }
-                          placeholder={prompt.placeholder}
-                          className="nisia-input text-[13px]"
-                        />
-                      </div>
-                    ))}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleMergeAnswers}
-                    disabled={merging}
-                    className="nisia-btn-secondary w-full disabled:opacity-50"
-                  >
-                    <span>
-                      {merging ? 'Integrando respostas...' : 'Integrar respostas confirmadas'}
-                    </span>
-                  </button>
-
-                  {mergeResult && mergeResult.remaining_notes.length > 0 && (
-                    <div className="rounded-[12px] bg-[#FAF6F0] border border-[#DACECA] p-3 text-[12px] text-[#57454F] space-y-1">
-                      <p className="font-extrabold text-[#251823]">Observações de revisão:</p>
-                      {mergeResult.remaining_notes.map((note, idx) => (
-                        <p key={idx}>• {note}</p>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="lg:col-span-7 bg-[#FFFDFA] border border-[#1F1F1F] rounded-[20px] overflow-hidden">
-              <div className="bg-[#9CC322] border-b border-[#1F1F1F] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-[#251823]" aria-hidden="true" />
-                  <div>
-                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#251823]">
-                      Cópia adaptada · Editável
-                    </p>
-                    <h3 className="text-[17px] font-extrabold text-[#251823]">
-                      Revise antes de copiar ou baixar
-                    </h3>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={handleCopyText}
-                    className="min-h-[40px] inline-flex items-center gap-1.5 bg-[#FFFDFA] text-[#251823] border border-[#1F1F1F] rounded-full px-4 text-[12px] font-bold hover:bg-[#FAF6F0]"
-                  >
-                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copied ? 'Copiado!' : 'Copiar texto'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleDownloadPdf}
-                    disabled={exporting}
-                    className="min-h-[40px] inline-flex items-center gap-1.5 bg-[#6B0F62] text-[#FFFDFA] border border-[#1F1F1F] rounded-full px-4 text-[12px] font-bold hover:opacity-95 disabled:opacity-50"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>{exporting ? 'Gerando PDF...' : 'Baixar PDF'}</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-5 sm:p-6 space-y-3">
-                <label htmlFor="adapted-draft-editor" className="sr-only">
-                  Texto do currículo adaptado
-                </label>
-                <textarea
-                  id="adapted-draft-editor"
-                  rows={16}
-                  value={draftText}
-                  onChange={(e) => setDraftText(e.target.value)}
-                  className="w-full rounded-[14px] bg-[#FAF6F0] border border-[#DACECA] p-4 text-[13px] sm:text-[14px] text-[#251823] leading-[1.55] focus:outline-none focus:border-[#6B0F62]"
-                />
-                <p className="text-[12px] text-[#57454F]">
-                  {adaptResult.disclaimer ||
-                    'Rascunho gerado apenas com base no currículo enviado; revise antes de usar.'}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-[#9CC322] border border-[#1F1F1F] rounded-[18px] px-5 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <p className="text-[13px] font-extrabold text-[#251823]">
-              Prefere abrir a adaptação em uma tela dedicada fora do fluxo atual?
-            </p>
-            <button
-              type="button"
-              onClick={handleGoToDedicatedAdaptPage}
-              className="min-h-[44px] inline-flex items-center gap-1.5 bg-[#FFFDFA] text-[#251823] border border-[#1F1F1F] rounded-full px-5 text-[13px] font-bold hover:bg-[#FAF6F0]"
-            >
-              <span>Abrir página de adaptar currículo</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </section>
-      )}
     </div>
   );
 }

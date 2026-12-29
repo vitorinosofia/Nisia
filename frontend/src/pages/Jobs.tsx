@@ -1,8 +1,33 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowUpRight, Briefcase, MapPin, RefreshCw, Search, Sparkles } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  ArrowUpRight,
+  Asterisk,
+  Briefcase,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Headphones,
+  MessageCircle,
+  PenTool,
+  RefreshCw,
+  Search,
+  Table2,
+  TrendingUp,
+  type LucideIcon,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { PageHeader } from '../components/PageHeader';
+import {
+  CATEGORIES,
+  LEVELS,
+  WORK_MODELS,
+  categorize,
+  classifyJob,
+  normalize,
+  type Category,
+  type JobTags,
+} from '../lib/jobFilters';
 
 interface JobRow {
   id: string;
@@ -36,105 +61,59 @@ interface ClassifiedJobUrl {
   kind: JobLinkKind;
 }
 
-const CATEGORIES = ['Todas', 'Frontend', 'Backend & Dados', 'QA & Dados', 'DevOps & Cloud'];
-
-const TECH_KEYWORDS = [
-  'frontend',
-  'front-end',
-  'react',
-  'vue',
-  'angular',
-  'typescript',
-  'javascript',
-  'next.js',
-  'backend',
-  'back-end',
-  'node',
-  'python',
-  'java',
-  'golang',
-  'full stack',
-  'fullstack',
-  'software',
-  'developer',
-  'engineer',
-  'desenvolvedor',
-  'programador',
-  'qa',
-  'quality assurance',
-  'test',
-  'dados',
-  'data',
-  'sql',
-  'analytics',
-  'devops',
-  'cloud',
-  'sre',
-  'kubernetes',
-  'docker',
-  'api',
-  'mobile',
-  'ios',
-  'android',
-  'suporte técnico',
-  'suporte tecnico',
-  'sistemas',
-  'tech',
-  'ti',
+const ALL = 'Todas';
+const PAGE_SIZE = 6;
+const FIRST_PAGE_SIZE = PAGE_SIZE - 1; // na 1ª página, um espaço é da recomendação
+const HEADER_COLORS = [
+  'bg-[#F47B20]',
+  'bg-[#9BC323]',
+  'bg-[#F78AD0]',
+  'bg-[#F78AD0]',
+  'bg-[#F47B20]',
+  'bg-[#9BC323]',
 ];
 
-function isTechJob(job: JobRow): boolean {
-  const cat = (job.category || '').toLowerCase();
-  if (
-    cat.includes('tecnologia') ||
-    cat.includes('frontend') ||
-    cat.includes('backend') ||
-    cat.includes('dados') ||
-    cat.includes('qa') ||
-    cat.includes('devops') ||
-    cat.includes('software') ||
-    cat.includes('engineering') ||
-    cat.includes('data')
-  ) {
-    return true;
-  }
+const CATEGORY_ICONS: Record<Category, LucideIcon> = {
+  'Auxiliar Administrativo': FileText,
+  Tecnologia: Headphones,
+  Atendimento: MessageCircle,
+  Design: PenTool,
+  Marketing: TrendingUp,
+  'Gestão': Table2,
+  Outras: Briefcase,
+};
 
-  const text = `${job.title} ${job.description ?? ''}`.toLowerCase();
-  return TECH_KEYWORDS.some((kw) => text.includes(kw));
+type FilterKey = 'category' | 'workModel' | 'level';
+type Filters = Record<FilterKey, string>;
+
+const NO_FILTERS: Filters = { category: ALL, workModel: ALL, level: ALL };
+
+const FILTER_GROUPS: { key: FilterKey; label: string; options: readonly string[] }[] = [
+  { key: 'workModel', label: 'Modelo de trabalho', options: WORK_MODELS },
+  { key: 'level', label: 'Nível', options: LEVELS },
+];
+
+interface ClassifiedJob {
+  job: JobRow;
+  tags: JobTags;
+  category: Category;
 }
 
-function resolveTechBucket(job: JobRow): string {
-  const text = `${job.category ?? ''} ${job.title} ${job.description ?? ''}`.toLowerCase();
-  if (
-    text.includes('frontend') ||
-    text.includes('front-end') ||
-    text.includes('react') ||
-    text.includes('vue') ||
-    text.includes('angular') ||
-    text.includes('ui')
-  ) {
-    return 'Frontend';
-  }
-  if (
-    text.includes('devops') ||
-    text.includes('cloud') ||
-    text.includes('sre') ||
-    text.includes('kubernetes') ||
-    text.includes('docker')
-  ) {
-    return 'DevOps & Cloud';
-  }
-  if (
-    text.includes('qa') ||
-    text.includes('quality') ||
-    text.includes('dados') ||
-    text.includes('data') ||
-    text.includes('sql') ||
-    text.includes('bi')
-  ) {
-    return 'QA & Dados';
-  }
-  return 'Backend & Dados';
+function matches(item: ClassifiedJob, filters: Filters): boolean {
+  return (
+    (filters.category === ALL || item.category === filters.category) &&
+    (filters.workModel === ALL || item.tags.workModel === filters.workModel) &&
+    (filters.level === ALL || item.tags.levels.some((level) => level === filters.level))
+  );
+}
+
+/** Pontua a vaga pelo cargo e nível do perfil. */
+function relevance({ job, tags }: ClassifiedJob, role: string, level: string): number {
+  const title = normalize(job.title);
+  const words = normalize(role).split(/\W+/).filter((word) => word.length > 2);
+  const roleScore = words.filter((word) => title.includes(word)).length * 2;
+  const levelScore = tags.levels.some((l) => level.includes(l)) ? 1 : 0;
+  return roleScore + levelScore;
 }
 
 function classifyJobUrl(rawUrl: string | null): ClassifiedJobUrl {
@@ -202,241 +181,422 @@ async function readInvokeErrorDetail(fnError: unknown): Promise<string> {
 
 export function Jobs() {
   const navigate = useNavigate();
+  const suggestedRole = (useLocation().state as { suggestedRole?: string } | null)?.suggestedRole;
+
   const [jobs, setJobs] = useState<JobRow[]>([]);
+  const [profile, setProfile] = useState({ role: '', level: '' });
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [selectedCategory, setSelectedCategory] = useState('Todas');
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<'relevance' | 'recent'>('relevance');
+  const [page, setPage] = useState(1);
 
   async function loadJobs() {
     setLoading(true);
     const { data, error } = await supabase
       .from('jobs')
-      .select('id, title, company, location, description, source_name, apply_url, category, posted_at, last_seen_at')
+      .select(
+        'id, title, company, location, description, source_name, apply_url, category, posted_at, last_seen_at',
+      )
       .order('last_seen_at', { ascending: false })
-      .limit(80);
+      .limit(500);
 
     if (error) {
-      setFeedback('Não foi possível carregar as vagas de TI agora.');
+      setFeedback('Não foi possível carregar as vagas agora.');
     } else {
-      const techOnly = (data ?? []).filter(isTechJob);
-      setJobs(techOnly);
+      setJobs(data ?? []);
     }
     setLoading(false);
   }
 
+  async function loadProfile() {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const { data } = await supabase
+      .from('profiles')
+      .select('target_role, current_level')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    setProfile({ role: data?.target_role ?? '', level: data?.current_level ?? '' });
+  }
+
   useEffect(() => {
     void loadJobs();
+    void loadProfile();
   }, []);
 
   async function handleSyncJobs() {
     setSyncing(true);
     setFeedback(null);
-    const query = search.trim() || 'frontend react backend software engineer';
+    const query =
+      search.trim() || suggestedRole || profile.role || 'frontend react backend software engineer';
 
     const { data, error } = await supabase.functions.invoke<SyncJobsResponse>('sync-jobs', {
       body: { query, include_adzuna: false },
     });
 
-    if (error) {
-      const detail = await readInvokeErrorDetail(error);
-      setFeedback(`Falha ao sincronizar (${detail}). Exibindo vagas de TI salvas no banco.`);
-    } else if (data?.error) {
-      setFeedback(`Falha ao sincronizar (${data.error}). Exibindo vagas de TI salvas no banco.`);
-    } else if (data?.rate_limited) {
-      setFeedback(
-        data.message ||
-          'Sincronização já executada nas últimas 24 horas. Exibindo vagas salvas no banco.'
-      );
-      await loadJobs();
-    } else if (typeof data?.synced === 'number' && data.synced > 0) {
-      const summary = data.sources_summary
-        ? ` (Gupy: ${data.sources_summary.gupy ?? 0} · JSearch: ${data.sources_summary.jsearch ?? 0})`
-        : '';
-      const partialNote = data.partial_failure ? ' Alguma fonte teve aviso parcial.' : '';
-      setFeedback(`${data.synced} vagas sincronizadas${summary}.${partialNote}`);
-      await loadJobs();
+    if (error || data?.error) {
+      const detail = error ? await readInvokeErrorDetail(error) : data?.error;
+      setFeedback(`Falha ao sincronizar (${detail}). Exibindo vagas salvas.`);
     } else {
-      setFeedback(data?.message || 'Nenhuma vaga nova sincronizada. Exibindo vagas salvas no banco.');
+      setFeedback(
+        data?.message ||
+          (data?.synced ? `${data.synced} vagas sincronizadas.` : 'Nenhuma vaga nova por enquanto.'),
+      );
       await loadJobs();
     }
     setSyncing(false);
   }
 
-  const filtered = useMemo(() => {
-    const normalizedSearch = search.trim().toLowerCase();
-    return jobs.filter((job) => {
-      const bucket = resolveTechBucket(job);
-      const matchCategory = selectedCategory === 'Todas' || bucket === selectedCategory;
-      if (!matchCategory) return false;
-      if (!normalizedSearch) return true;
+  const classified = useMemo<ClassifiedJob[]>(
+    () =>
+      jobs.map((job) => {
+        const tags = classifyJob(job);
+        return { job, tags, category: categorize(job, tags) };
+      }),
+    [jobs],
+  );
 
-      const haystack = `${job.title} ${job.company ?? ''} ${job.location ?? ''} ${job.description ?? ''}`.toLowerCase();
-      return haystack.includes(normalizedSearch);
-    });
-  }, [jobs, search, selectedCategory]);
+  const terms = normalize(search).split(/\s+/).filter(Boolean);
+  const filtered = classified.filter(
+    (item) => matches(item, filters) && terms.every((term) => item.tags.searchText.includes(term)),
+  );
+
+  // As vagas já vêm das mais recentes; a ordenação estável mantém isso no empate
+  const role = suggestedRole || profile.role;
+  const sorted =
+    sort === 'recent'
+      ? filtered
+      : [...filtered].sort(
+          (a, b) => relevance(b, role, profile.level) - relevance(a, role, profile.level),
+        );
+
+  const totalPages = 1 + Math.ceil(Math.max(0, sorted.length - FIRST_PAGE_SIZE) / PAGE_SIZE);
+  const currentPage = Math.min(page, totalPages);
+  const isFirstPage = currentPage === 1;
+  const firstIndex = isFirstPage ? 0 : FIRST_PAGE_SIZE + (currentPage - 2) * PAGE_SIZE;
+  const visible = sorted.slice(
+    firstIndex,
+    firstIndex + (isFirstPage ? FIRST_PAGE_SIZE : PAGE_SIZE),
+  );
+
+  // Até 3 números de página, como no layout
+  const firstPage = Math.max(1, Math.min(currentPage - 1, totalPages - 2));
+  const pages = Array.from({ length: Math.min(3, totalPages) }, (_, i) => firstPage + i);
+
+  function setFilter(key: FilterKey, value: string) {
+    setFilters((prev) => ({ ...prev, [key]: value }));
+    setPage(1);
+  }
+
+  const pageButton =
+    'w-10 h-10 rounded-[10px] border text-sm font-extrabold inline-flex items-center justify-center disabled:opacity-40';
+  const pageIdle = 'bg-[#FFFDFA] border-[#DACECA] text-[#251823]';
 
   return (
-    <div className="space-y-6 sm:space-y-8">
-      <PageHeader
-        eyebrow="Oportunidades · TI"
-        title="Vagas de tecnologia"
-        subtitle="Vagas focadas em TI salvas no banco. A análise leva a descrição da vaga e o link direto abre o anúncio original."
-      />
+    <div className="space-y-10 pt-8 sm:pt-12">
+      <header className="flex flex-col sm:flex-row sm:items-start justify-between gap-5">
+        <div className="space-y-2">
+          <p className="text-[13px] font-extrabold uppercase tracking-[0.08em] text-[#57454F]">
+            Catálogo / 02
+          </p>
+          <h1 className="text-[40px] sm:text-[60px] font-extrabold text-[#251823] leading-[1.05] tracking-[-0.04em]">
+            Vagas de trabalho
+          </h1>
+          <p className="max-w-[680px] text-[16px] leading-relaxed text-[#57454F]">
+            Encontre oportunidades alinhadas ao seu nível, à sua área e ao seu momento de carreira.
+          </p>
+        </div>
 
-      <section className="nisia-card p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col md:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[#57454F] absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por stack, cargo, empresa ou remota..."
-              className="nisia-input pl-10"
-            />
+        <div className="self-start inline-flex items-center gap-2.5 rounded-[14px] bg-[#F78AD0] border border-[#1F1F1F] px-4 py-3 text-[12px] font-extrabold uppercase tracking-wider text-[#1F1F1F]">
+          <Briefcase className="w-4 h-4" aria-hidden="true" />
+          Encontre seu lugar
+        </div>
+      </header>
+
+      <div className="grid grid-cols-1 lg:grid-cols-[244px_1fr] gap-6 items-start">
+        <aside className="bg-[#FFFDFA] border border-[#DACECA] rounded-[20px] p-5 space-y-4">
+          <div className="space-y-3">
+            <h2 className="text-[15px] font-extrabold text-[#251823]">Filtrar por área</h2>
+            <label className="flex items-center gap-2 rounded-[12px] border border-[#DACECA] bg-[#FFFDFA] px-3.5 focus-within:border-[#6B0F62] focus-within:ring-2 focus-within:ring-[#6B0F62]/20">
+              <span className="sr-only">Buscar vagas</span>
+              <Search className="w-4 h-4 shrink-0 text-[#6B0F62]" aria-hidden="true" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Buscar..."
+                className="w-full min-w-0 bg-transparent py-2.5 text-[13px] text-[#251823] outline-none"
+              />
+            </label>
           </div>
 
-          <button
-            type="button"
-            onClick={handleSyncJobs}
-            disabled={syncing}
-            className="nisia-btn-secondary shrink-0 disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
-            <span>{syncing ? 'Sincronizando...' : 'Atualizar vagas TI'}</span>
-          </button>
-        </div>
+          <div role="group" aria-label="Área" className="flex flex-col gap-2">
+            {[ALL, ...CATEGORIES].map((option) => {
+              const active = filters.category === option;
+              return (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setFilter('category', option)}
+                  className={`flex w-full items-center gap-2 rounded-full border px-3.5 py-2 text-left text-[12px] font-bold ${
+                    active
+                      ? 'bg-[#6B0F62] border-[#6B0F62] text-[#FFFDFA]'
+                      : 'bg-[#FFFDFA] border-[#DACECA] text-[#251823] hover:bg-[#F4E7F1]'
+                  }`}
+                >
+                  {active && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
+                  {option}
+                </button>
+              );
+            })}
+          </div>
 
-        <div className="flex flex-wrap gap-2">
-          {CATEGORIES.map((cat) => {
-            const active = selectedCategory === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
-                  active
-                    ? 'bg-[#6B0F62] text-[#FFFDFA] border-[#6B0F62]'
-                    : 'bg-[#FAF6F0] text-[#251823] border-[#DACECA] hover:bg-[#F4E7F1]'
-                }`}
+          {FILTER_GROUPS.map(({ key, label, options }) => (
+            <label key={key} className="block space-y-1.5">
+              <span className="text-[12px] font-extrabold text-[#251823]">{label}</span>
+              <select
+                value={filters[key]}
+                onChange={(e) => setFilter(key, e.target.value)}
+                className="w-full rounded-[12px] border border-[#DACECA] bg-[#FFFDFA] px-3 py-2.5 text-[12px] font-bold text-[#251823]"
               >
-                {cat}
-              </button>
-            );
-          })}
-        </div>
-
-        {feedback && (
-          <p className="text-xs font-semibold text-[#57454F] bg-[#F4E7F1] border border-[#DACECA] rounded-[12px] px-3.5 py-2">
-            {feedback}
-          </p>
-        )}
-      </section>
-
-      {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="nisia-card p-5 h-44 animate-pulse bg-[#FAF6F0]" />
+                <option value={ALL}>{ALL}</option>
+                {options.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
           ))}
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="nisia-card p-6 text-center space-y-2">
-          <p className="text-sm font-extrabold text-[#251823]">Nenhuma vaga de TI encontrada com esse filtro.</p>
-          <p className="text-xs text-[#57454F]">
-            Limpe a busca ou clique em <strong>Atualizar vagas TI</strong> para buscar novas oportunidades.
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-          {filtered.map((job) => {
-            const linkInfo = classifyJobUrl(job.apply_url);
-            const bucket = resolveTechBucket(job);
+        </aside>
 
-            return (
-              <article key={job.id} className="nisia-card p-5 flex flex-col justify-between gap-4">
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#EFF5D7] text-[#354707]">
-                      <Briefcase className="w-3 h-3" aria-hidden="true" />
-                      {bucket}
-                    </span>
-                    <span className="text-[11px] font-bold text-[#57454F]">
-                      Fonte: {job.source_name || 'Curadoria nísia'}
-                    </span>
-                  </div>
+        <section className="space-y-4 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p aria-live="polite" className="text-[14px] font-extrabold text-[#251823]">
+              {loading
+                ? 'Carregando vagas...'
+                : `${sorted.length} ${sorted.length === 1 ? 'vaga encontrada' : 'vagas encontradas'}`}
+            </p>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={handleSyncJobs}
+                disabled={syncing}
+                className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#6B0F62] hover:underline disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                {syncing ? 'Atualizando...' : 'Atualizar vagas'}
+              </button>
+              <select
+                aria-label="Ordenar vagas"
+                value={sort}
+                onChange={(e) => {
+                  setSort(e.target.value as 'relevance' | 'recent');
+                  setPage(1);
+                }}
+                className="rounded-[10px] border border-[#DACECA] bg-[#FFFDFA] px-3 py-2 text-[12px] font-bold text-[#251823]"
+              >
+                <option value="relevance">Mais relevantes</option>
+                <option value="recent">Mais recentes</option>
+              </select>
+            </div>
+          </div>
 
-                  <h2 className="text-lg font-extrabold text-[#251823] leading-snug">
-                    {job.title}
-                  </h2>
+          {feedback && (
+            <p
+              role="status"
+              className="text-xs font-semibold text-[#57454F] bg-[#F4E7F1] border border-[#DACECA] rounded-[12px] px-3.5 py-2"
+            >
+              {feedback}
+            </p>
+          )}
 
-                  <div className="flex flex-wrap items-center gap-3 text-xs text-[#57454F] font-semibold">
-                    <span>{job.company || 'Empresa não informada'}</span>
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-                      {job.location || 'Remoto'}
-                    </span>
-                  </div>
+          {!loading && sorted.length === 0 && (
+            <p className="rounded-[16px] border border-[#DACECA] bg-[#FFFDFA] p-6 text-center text-sm font-bold text-[#57454F]">
+              Nenhuma vaga com esses filtros.{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setFilters(NO_FILTERS);
+                  setSearch('');
+                  setPage(1);
+                }}
+                className="text-[#6B0F62] underline"
+              >
+                Limpar filtros
+              </button>
+            </p>
+          )}
 
-                  {job.description && (
-                    <p className="text-xs sm:text-sm text-[#57454F] line-clamp-3 leading-relaxed">
-                      {job.description}
-                    </p>
-                  )}
-                </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            {isFirstPage && (
+              <div className="relative flex min-h-[318px] flex-col items-start gap-3 rounded-[20px] border border-[#1F1F1F] bg-[#6B0F62] p-6 text-[#FFFDFA]">
+                <Asterisk
+                  className="absolute right-6 top-6 w-7 h-7 text-[#FFFDFA]"
+                  aria-hidden="true"
+                />
+                <p className="text-[11px] font-extrabold uppercase tracking-wider">
+                  Recomendação nísia
+                </p>
+                <h3 className="mt-3 max-w-[240px] text-[24px] font-extrabold leading-tight">
+                  Não sabe por onde começar?
+                </h3>
+                <p className="text-[13px] leading-relaxed">
+                  Compare seu currículo com uma vaga e descubra o que estudar.
+                </p>
+                <Link
+                  to="/consultor"
+                  className="mt-auto inline-flex items-center gap-1 rounded-full bg-[#FFFDFA] border border-[#1F1F1F] px-4 py-2.5 text-[12px] font-extrabold text-[#6B0F62]"
+                >
+                  Fazer nova análise
+                  <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+            )}
 
-                <div className="pt-3 border-t border-[#DACECA] flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      navigate('/analise', {
-                        state: {
-                          jobTitle: job.title,
-                          jobDescription: job.description ?? '',
-                          jobUrl: linkInfo.kind === 'direct' ? linkInfo.url ?? '' : '',
-                          sourceName: job.source_name ?? '',
-                        },
-                      })
-                    }
-                    className="nisia-btn-primary flex-1 min-w-[170px]"
-                  >
-                    <Sparkles className="w-4 h-4" aria-hidden="true" />
-                    <span>Analisar compatibilidade</span>
-                  </button>
+            {loading
+              ? [1, 2, 3, 4, 5].map((n) => (
+                  <div
+                    key={n}
+                    className="h-[318px] rounded-[20px] bg-[#FFFDFA] border border-[#DACECA] animate-pulse"
+                  />
+                ))
+              : visible.map(({ job, tags, category }, index) => {
+                  const linkInfo = classifyJobUrl(job.apply_url);
+                  const Icon = CATEGORY_ICONS[category];
+                  const headerBg = HEADER_COLORS[index % HEADER_COLORS.length];
+                  const model = tags.workModel === 'Não informado' ? '' : tags.workModel;
+                  const place = job.location?.trim() || 'Local não informado';
+                  const where =
+                    model && !normalize(place).startsWith(normalize(model))
+                      ? `${model} · ${place}`
+                      : place;
 
-                  {linkInfo.url && linkInfo.kind === 'direct' ? (
-                    <a
-                      href={linkInfo.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="nisia-btn-secondary"
+                  return (
+                    <article
+                      key={job.id}
+                      className="flex flex-col min-h-[318px] overflow-hidden rounded-[20px] border border-[#1F1F1F] bg-[#FFFDFA]"
                     >
-                      <span>Abrir vaga</span>
-                      <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
-                    </a>
-                  ) : linkInfo.url && linkInfo.kind === 'search' ? (
-                    <a
-                      href={linkInfo.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="nisia-btn-secondary"
-                    >
-                      <span>Buscar na fonte</span>
-                      <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
-                    </a>
-                  ) : (
-                    <span className="text-[11px] font-semibold text-[#57454F] px-2">
-                      Sem link direto
-                    </span>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
+                      <div
+                        className={`${headerBg} flex items-center justify-between gap-3 border-b border-[#1F1F1F] px-5 py-5`}
+                      >
+                        <div className="text-[11px] font-extrabold leading-relaxed text-[#251823]">
+                          <p className="uppercase tracking-wider">
+                            Vaga / {String(firstIndex + index + 1).padStart(2, '0')}
+                          </p>
+                          <p>{category}</p>
+                        </div>
+                        <span className="w-9 h-9 shrink-0 rounded-full bg-[#FFFDFA] border border-[#1F1F1F] inline-flex items-center justify-center">
+                          <Icon className="w-4 h-4" aria-hidden="true" />
+                        </span>
+                      </div>
+
+                      <div className="flex flex-1 flex-col gap-2.5 p-5">
+                        <p className="text-[12px] font-semibold text-[#57454F]">{where}</p>
+                        <h3 className="text-[20px] font-extrabold leading-snug text-[#251823]">
+                          {job.title}
+                        </h3>
+                        <p className="text-[14px] leading-relaxed text-[#57454F] line-clamp-3">
+                          {[job.company || 'Empresa não informada', job.description]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+
+                        <div className="mt-auto pt-4 flex flex-col gap-2">
+                          {linkInfo.url ? (
+                            <a
+                              href={linkInfo.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`${headerBg} w-full rounded-[12px] border border-[#1F1F1F] px-4 py-2.5 text-[12px] font-extrabold text-[#251823] inline-flex items-center justify-between gap-2 hover:opacity-95 transition-opacity`}
+                            >
+                              <span>
+                                {linkInfo.kind === 'direct' ? 'Ver vaga' : 'Buscar na fonte'}
+                              </span>
+                              <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            </a>
+                          ) : (
+                            <span className="w-full rounded-[12px] border border-[#DACECA] bg-[#FAF6F0] px-4 py-2.5 text-[12px] font-semibold text-[#57454F] inline-flex items-center justify-between">
+                              Sem link
+                            </span>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate('/analise', {
+                                state: {
+                                  jobTitle: job.title,
+                                  jobDescription: job.description ?? '',
+                                  jobUrl: linkInfo.kind === 'direct' ? (linkInfo.url ?? '') : '',
+                                  sourceName: job.source_name ?? '',
+                                },
+                              })
+                            }
+                            className="w-full rounded-full border border-[#1F1F1F] bg-[#FFFDFA] px-4 py-2 text-[12px] font-extrabold text-[#6B0F62] hover:bg-[#F4E7F1] transition-colors"
+                          >
+                            Analisar compatibilidade
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+          </div>
+
+          {totalPages > 1 && (
+            <nav aria-label="Páginas" className="flex justify-center gap-2">
+              <button
+                type="button"
+                aria-label="Página anterior"
+                disabled={currentPage === 1}
+                onClick={() => setPage(currentPage - 1)}
+                className={`${pageButton} ${pageIdle}`}
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              {pages.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  aria-current={n === currentPage ? 'page' : undefined}
+                  onClick={() => setPage(n)}
+                  className={`${pageButton} ${
+                    n === currentPage
+                      ? 'bg-[#6B0F62] border-[#6B0F62] text-[#FFFDFA]'
+                      : pageIdle
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+              <button
+                type="button"
+                aria-label="Próxima página"
+                disabled={currentPage === totalPages}
+                onClick={() => setPage(currentPage + 1)}
+                className={`${pageButton} ${pageIdle}`}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </nav>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

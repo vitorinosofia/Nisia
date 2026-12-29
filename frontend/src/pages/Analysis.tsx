@@ -11,12 +11,11 @@ import {
   Upload,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { extractPdfText } from '../lib/pdf';
+import { pythonApi } from '../lib/pythonApi';
 
 interface SavedResume {
   id: string;
   file_name: string;
-  file_path: string;
   extracted_text: string;
 }
 
@@ -27,38 +26,43 @@ interface AnaliseNavigationState {
   sourceName?: string;
 }
 
+interface AnalysisApiResponse {
+  match_score: number;
+  headline?: string;
+  summary?: string;
+  matched_skills?: Array<{ skill: string; evidence: string }>;
+  missing_skills?: Array<{ skill: string; reason: string; priority?: string }>;
+  study_plan?: Array<{ gap: string; duration?: string; steps: string[] }>;
+  detail?: string;
+  error?: string;
+}
+
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
 const SAMPLE_JOB_DESCRIPTION =
   'Desenvolvedora Front-end Júnior · Nível júnior\nConstruir interfaces responsivas com React, TypeScript e Tailwind CSS, consumir APIs REST e versionar código com Git.';
 
-async function extractFunctionErrorMessage(fnError: unknown): Promise<string> {
-  if (!fnError || typeof fnError !== 'object') {
-    return 'Erro ao chamar o serviço de análise.';
+function extractApiErrorMessage(rawMsg: string, fallback: string): string {
+  if (!rawMsg) return fallback;
+  if (rawMsg === 'Failed to fetch') {
+    return 'Não foi possível conectar ao servidor Python (http://127.0.0.1:8000). Verifique se o uvicorn está rodando.';
   }
 
-  const errObj = fnError as { message?: string; context?: Response };
-  const fallback = errObj.message || 'Erro ao chamar o serviço de análise.';
-  const ctx = errObj.context;
-
-  if (ctx && typeof ctx.text === 'function') {
+  const jsonStart = rawMsg.indexOf('{');
+  if (jsonStart !== -1) {
     try {
-      const rawText = await ctx.text();
-      if (rawText) {
-        try {
-          const parsed = JSON.parse(rawText) as { error?: string; message?: string };
-          if (parsed?.error) return String(parsed.error);
-          if (parsed?.message) return String(parsed.message);
-        } catch {
-          return rawText.slice(0, 240);
-        }
-      }
+      const parsed = JSON.parse(rawMsg.slice(jsonStart)) as {
+        detail?: string;
+        error?: string;
+      };
+      if (parsed.detail) return String(parsed.detail);
+      if (parsed.error) return String(parsed.error);
     } catch {
-      return fallback;
+      // Mantém mensagem original se não for JSON válido
     }
   }
 
-  return fallback;
+  return rawMsg;
 }
 
 export function Analise() {
@@ -67,22 +71,23 @@ export function Analise() {
   const navState = (location.state as AnaliseNavigationState | null) ?? null;
 
   const hasIncomingJob = Boolean(
-    navState?.jobDescription?.trim() || navState?.jobTitle?.trim() || navState?.jobUrl?.trim()
+    navState?.jobDescription?.trim() || navState?.jobTitle?.trim() || navState?.jobUrl?.trim(),
   );
 
   const [savedResumes, setSavedResumes] = useState<SavedResume[]>([]);
   const [selectedResumeId, setSelectedResumeId] = useState('');
-  const [file, setFile] = useState<File | null>(null);
   const [activeFileName, setActiveFileName] = useState('');
   const [linkedinUrl, setLinkedinUrl] = useState('');
   const [resumeText, setResumeText] = useState('');
   const [showTextEditor, setShowTextEditor] = useState(false);
-  const [extractionStatus, setExtractionStatus] = useState<'idle' | 'extracting' | 'done' | 'error'>('idle');
+  const [extractionStatus, setExtractionStatus] = useState<
+    'idle' | 'extracting' | 'done' | 'error'
+  >('idle');
 
   const [jobTitle, setJobTitle] = useState(navState?.jobTitle?.trim() || '');
   const [jobUrl, setJobUrl] = useState(navState?.jobUrl?.trim() || '');
   const [jobDescription, setJobDescription] = useState(
-    navState?.jobDescription?.trim() || SAMPLE_JOB_DESCRIPTION
+    navState?.jobDescription?.trim() || SAMPLE_JOB_DESCRIPTION,
   );
   const [isUsingSample, setIsUsingSample] = useState(!navState?.jobDescription?.trim());
 
@@ -98,28 +103,35 @@ export function Analise() {
       setJobDescription(navState.jobDescription.trim());
       setIsUsingSample(false);
     }
-  }, [navState]);
+  }, [navState?.jobTitle, navState?.jobUrl, navState?.jobDescription]);
 
   useEffect(() => {
     let active = true;
     (async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user || !active) return;
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session?.user || !active) return;
 
-      const { data } = await supabase
-        .from('resumes')
-        .select('id, file_name, file_path, extracted_text')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false });
+        const { data, error } = await supabase
+          .from('resumes')
+          .select('id, file_name, extracted_text')
+          .eq('user_id', session.user.id)
+          .order('created_at', { ascending: false });
 
-      if (active && data && data.length > 0) {
-        setSavedResumes(data);
-        setSelectedResumeId(data[0].id);
-        setActiveFileName(data[0].file_name);
-        setResumeText(data[0].extracted_text);
-        setExtractionStatus('done');
+        if (!error && active && data && data.length > 0) {
+          setSavedResumes(data);
+          setSelectedResumeId((prev) => prev || data[0].id);
+          setActiveFileName((prev) => prev || data[0].file_name);
+          setResumeText((prev) => {
+            if (prev.trim()) return prev;
+            setExtractionStatus('done');
+            return data[0].extracted_text;
+          });
+        }
+      } catch {
+        // Ignora erro de sessão/RLS na carga inicial para não travar a tela
       }
     })();
     return () => {
@@ -132,40 +144,62 @@ export function Analise() {
     setErrorMsg('');
     if (!picked) return;
 
-    if (picked.type !== 'application/pdf') {
+    const isPdf =
+      picked.type === 'application/pdf' || picked.name.toLowerCase().endsWith('.pdf');
+    if (!isPdf) {
       setErrorMsg('Envie um arquivo PDF de até 10 MB.');
+      e.target.value = '';
       return;
     }
     if (picked.size > MAX_PDF_BYTES) {
       setErrorMsg('O arquivo PDF ultrapassa o limite de 10 MB.');
+      e.target.value = '';
       return;
     }
 
-    setFile(picked);
     setSelectedResumeId('');
     setActiveFileName(picked.name);
     setExtractionStatus('extracting');
 
     try {
-      const text = await extractPdfText(picked);
+      const extracted = (await pythonApi.extractPdf(picked)) as {
+        extracted_text?: string;
+        file_name?: string;
+      };
+      const text = extracted?.extracted_text?.trim() || '';
       setResumeText(text);
+
       if (text) {
+        setActiveFileName(extracted.file_name || picked.name);
         setExtractionStatus('done');
       } else {
         setExtractionStatus('error');
         setShowTextEditor(true);
-        setErrorMsg('Não foi possível ler texto nesse PDF. Cole o conteúdo do seu currículo abaixo.');
+        setErrorMsg(
+          'Não foi possível ler texto nesse PDF. Cole o conteúdo do seu currículo abaixo.',
+        );
       }
-    } catch {
+    } catch (err) {
       setExtractionStatus('error');
       setShowTextEditor(true);
-      setErrorMsg('Falha ao ler o PDF. Você pode colar o texto do currículo manualmente.');
+      const rawMsg = err instanceof Error ? err.message : '';
+      const parsedMsg = extractApiErrorMessage(
+        rawMsg,
+        'Falha ao ler o PDF. Você pode colar o texto do currículo manualmente.',
+      );
+      setErrorMsg(
+        rawMsg === 'Failed to fetch'
+          ? 'Backend Python offline (porta 8000). Você pode colar o texto do currículo manualmente abaixo.'
+          : parsedMsg,
+      );
+    } finally {
+      e.target.value = '';
     }
   }
 
   function handleSelectSaved(id: string) {
     setSelectedResumeId(id);
-    setFile(null);
+    setErrorMsg('');
     const found = savedResumes.find((r) => r.id === id);
     if (found) {
       setActiveFileName(found.file_name);
@@ -186,78 +220,56 @@ export function Analise() {
       setErrorMsg('Marque a autorização de uso de dados para continuar.');
       return;
     }
-    if (!resumeText.trim()) {
+    if (resumeText.trim().length < 20) {
       setShowTextEditor(true);
-      setErrorMsg('Anexe seu currículo em PDF ou cole o texto do seu currículo no cartão 01.');
+      setErrorMsg('Anexe seu currículo em PDF ou cole o texto completo no cartão 01.');
       return;
     }
-    if (!jobDescription.trim()) {
+    if (jobDescription.trim().length < 20) {
       setErrorMsg('Cole a descrição completa da vaga no cartão 02.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      let resumeId: string | null = selectedResumeId || null;
-
-      if (file && user) {
-        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const filePath = `${user.id}/${Date.now()}-${safeName}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from('resumes')
-          .upload(filePath, file, { contentType: 'application/pdf', upsert: false });
-
-        if (uploadError) throw uploadError;
-
-        const { data: insertedResume, error: resumeError } = await supabase
-          .from('resumes')
-          .insert({
-            user_id: user.id,
-            file_name: file.name,
-            file_path: filePath,
-            extracted_text: resumeText,
-          })
-          .select('id')
-          .single();
-
-        if (resumeError) throw resumeError;
-        resumeId = insertedResume.id;
-      }
-
       const resolvedTitle =
         jobTitle.trim() ||
         jobDescription.trim().split('\n')[0]?.slice(0, 80) ||
         'Vaga analisada';
 
-      const { data: analysisData, error: fnError } = await supabase.functions.invoke('analyze-resume', {
-        body: {
-          resume_id: resumeId,
-          resume_text: resumeText,
-          job_title: resolvedTitle,
-          job_url: jobUrl.trim() || null,
-          job_description: jobDescription.trim(),
-        },
-      });
+      const analysisData = (await pythonApi.analyzeResume({
+        resume_text: resumeText.trim(),
+        job_description: jobDescription.trim(),
+        job_title: resolvedTitle,
+        job_url: jobUrl.trim() || linkedinUrl.trim() || null,
+      })) as AnalysisApiResponse;
 
-      if (fnError) {
-        const detail = await extractFunctionErrorMessage(fnError);
-        throw new Error(detail);
+      if (analysisData?.detail || analysisData?.error) {
+        throw new Error(String(analysisData.detail || analysisData.error));
       }
 
-      const payloadError =
-        analysisData && typeof analysisData === 'object' && 'error' in analysisData
-          ? String((analysisData as { error?: string }).error)
-          : '';
-
-      if (payloadError) {
-        throw new Error(payloadError);
-      }
       if (!analysisData || typeof analysisData.match_score !== 'number') {
-        throw new Error('A análise não retornou pontuação válida.');
+        throw new Error('A análise não retornou uma pontuação válida.');
+      }
+
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (session?.user) {
+          await supabase.from('analyses').insert({
+            user_id: session.user.id,
+            resume_id: selectedResumeId || null,
+            job_title: resolvedTitle,
+            job_description: jobDescription.trim(),
+            match_score: Math.round(analysisData.match_score),
+            matched_skills: analysisData.matched_skills ?? [],
+            missing_skills: analysisData.missing_skills ?? [],
+            study_plan: analysisData.study_plan ?? [],
+          });
+        }
+      } catch {
+        // Não bloqueia a navegação para /resultado
       }
 
       navigate('/resultado', {
@@ -267,19 +279,21 @@ export function Analise() {
           jobSubtitle: resolvedTitle,
           jobUrl: jobUrl.trim() || undefined,
           jobDescription: jobDescription.trim(),
-          resumeText,
+          resumeText: resumeText.trim(),
         },
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Não foi possível concluir a análise agora.';
-      setErrorMsg(message);
+      const rawMsg = err instanceof Error ? err.message : '';
+      setErrorMsg(
+        extractApiErrorMessage(rawMsg, 'Não foi possível concluir a análise agora.'),
+      );
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="w-full max-w-[1312px] mx-auto px-5 lg:px-0 py-6 sm:py-10 space-y-8 sm:space-y-10">
+    <div className="w-full max-w-[1312px] mx-auto px-5 lg:px-0 py-6 sm:py-10 space-y-8 sm:space-y-10 overflow-x-clip">
       <header className="space-y-2">
         <p className="text-[11px] sm:text-[12px] font-extrabold uppercase tracking-[0.09em] text-[#6B0F62]">
           Área logada / Análise
@@ -294,7 +308,6 @@ export function Analise() {
 
       <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
-          {/* Cartão 01: Seu currículo */}
           <section className="bg-[#FFFDFA] border border-[#1F1F1F] rounded-[20px] p-5 sm:p-7 flex flex-col justify-between gap-4">
             <div className="space-y-4">
               <div className="flex items-center gap-3">
@@ -307,7 +320,7 @@ export function Analise() {
               </div>
 
               <p className="text-[13px] sm:text-[14px] text-[#57454F] leading-[1.4]">
-                Envie um PDF ou informe o link do seu perfil no LinkedIn.
+                Envie um PDF do seu currículo (ou exportado do LinkedIn) ou cole o texto abaixo.
               </p>
 
               {savedResumes.length > 0 && (
@@ -334,7 +347,7 @@ export function Analise() {
               <label className="block border border-dashed border-[#6B0F62]/60 rounded-[14px] px-4 py-6 sm:py-7 text-center cursor-pointer bg-[#FAF6F0]/60 hover:bg-[#F4E7F1]/50 transition-colors">
                 <input
                   type="file"
-                  accept="application/pdf"
+                  accept="application/pdf,.pdf"
                   onChange={handleFileChange}
                   className="sr-only"
                 />
@@ -349,7 +362,7 @@ export function Analise() {
 
               <div className="relative">
                 <label htmlFor="linkedin-url" className="sr-only">
-                  Cole o link do seu perfil no LinkedIn
+                  Link do seu perfil no LinkedIn (opcional)
                 </label>
                 <Link2
                   className="w-4 h-4 text-[#57454F] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -360,7 +373,7 @@ export function Analise() {
                   type="url"
                   value={linkedinUrl}
                   onChange={(e) => setLinkedinUrl(e.target.value)}
-                  placeholder="Cole o link do seu perfil no LinkedIn"
+                  placeholder="Link do seu perfil no LinkedIn (opcional)"
                   className="w-full bg-[#FFFDFA] text-[#251823] placeholder:text-[#57454F] border border-[#DACECA] rounded-[12px] pl-10 pr-3.5 py-2.5 text-[13px] focus:outline-none focus:border-[#6B0F62]"
                 />
               </div>
@@ -369,7 +382,7 @@ export function Analise() {
             <div className="space-y-2.5 pt-1">
               {extractionStatus === 'extracting' && (
                 <div className="rounded-[12px] bg-[#F4E7F1] px-3.5 py-2.5 text-[12px] font-bold text-[#6B0F62]">
-                  Lendo PDF no navegador...
+                  Extraindo texto do PDF...
                 </div>
               )}
 
@@ -392,8 +405,16 @@ export function Analise() {
                 onClick={() => setShowTextEditor((prev) => !prev)}
                 className="inline-flex items-center gap-1 text-[12px] font-bold text-[#6B0F62] hover:underline"
               >
-                <span>{showTextEditor ? 'Ocultar texto do currículo' : 'Colar ou revisar texto do currículo'}</span>
-                {showTextEditor ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                <span>
+                  {showTextEditor
+                    ? 'Ocultar texto do currículo'
+                    : 'Colar ou revisar texto do currículo'}
+                </span>
+                {showTextEditor ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
               </button>
 
               {showTextEditor && (
@@ -422,7 +443,6 @@ export function Analise() {
             </div>
           </section>
 
-          {/* Cartão 02: A vaga que você quer */}
           <section className="bg-[#FFFDFA] border border-[#1F1F1F] rounded-[20px] p-5 sm:p-7 flex flex-col justify-between gap-4">
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2">
@@ -447,7 +467,10 @@ export function Analise() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="job-title" className="block text-[11px] font-extrabold text-[#6B0F62] mb-1">
+                  <label
+                    htmlFor="job-title"
+                    className="block text-[11px] font-extrabold text-[#6B0F62] mb-1"
+                  >
                     Cargo da vaga
                   </label>
                   <input
@@ -460,7 +483,10 @@ export function Analise() {
                   />
                 </div>
                 <div>
-                  <label htmlFor="job-url" className="block text-[11px] font-extrabold text-[#6B0F62] mb-1">
+                  <label
+                    htmlFor="job-url"
+                    className="block text-[11px] font-extrabold text-[#6B0F62] mb-1"
+                  >
                     Link direto da vaga
                   </label>
                   <input
@@ -476,7 +502,10 @@ export function Analise() {
 
               <div className="rounded-[14px] bg-[#FAF6F0] border border-[#DACECA] p-3.5 sm:p-4 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="job-description" className="text-[12px] font-extrabold text-[#6B0F62]">
+                  <label
+                    htmlFor="job-description"
+                    className="text-[12px] font-extrabold text-[#6B0F62]"
+                  >
                     Descrição da vaga
                   </label>
                   {isUsingSample && (

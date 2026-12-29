@@ -23,7 +23,7 @@ export const CURSOS_CATALOGO: CursoResumo[] = [
     corCapa: 'orange',
     titulo: 'Base Front-end (HTML, CSS, TS)',
     descricao: 'Semântica, layout responsivo, acessibilidade e tipagem na prática.',
-    totalAulas: 3,
-    load: async () => (await import('./frontend-web')).default,
+    totalAulas: 36,
+    load: async () => (await import('./base-frontend-web')).default,
   },
 ];

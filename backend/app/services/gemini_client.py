@@ -1,58 +1,111 @@
+import asyncio
 import json
+import logging
+import random
 import re
-from fastapi import HTTPException
+from typing import Any
+
 import httpx
 
 from app.config import settings
 
-GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+logger = logging.getLogger(__name__)
+
+RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
 
-def _strip_markdown_fences(raw_text: str) -> str:
+def _extract_json_dict(raw_text: str) -> dict[str, Any]:
     cleaned = raw_text.strip()
     cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"\s*```$", "", cleaned)
-    return cleaned.strip()
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end != -1 and end >= start:
+        cleaned = cleaned[start : end + 1]
+    data = json.loads(cleaned)
+    if not isinstance(data, dict):
+        raise ValueError("A resposta do Gemini não é um objeto JSON.")
+    return data
 
 
-async def generate_json_from_gemini(prompt: str, temperature: float = 0.15) -> dict:
-    if not settings.gemini_api_key:
-        raise HTTPException(
-            status_code=500,
-            detail="GEMINI_API_KEY não configurada em backend/.env ou variáveis de ambiente.",
-        )
+def _fast_thinking_config(model: str) -> dict[str, Any] | None:
+    """Reduz o "raciocínio" dos modelos Flash, que deixa tarefas simples lentas."""
+    if "flash" not in model:
+        return None
+    if model.startswith("gemini-2.5"):
+        return {"thinkingBudget": 0}
+    if model.startswith("gemini-3"):
+        return {"thinkingLevel": "low"}
+    return None
 
-    url = f"{GEMINI_BASE_URL}/{settings.gemini_model}:generateContent"
+
+async def _call_gemini_once(
+    model: str, prompt: str, temperature: float, fast: bool, timeout: float
+) -> dict[str, Any]:
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    headers = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": settings.gemini_api_key,
+    }
+    generation_config: dict[str, Any] = {
+        "responseMimeType": "application/json",
+        "temperature": temperature,
+    }
+    if fast and (thinking := _fast_thinking_config(model)):
+        generation_config["thinkingConfig"] = thinking
+
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "responseMimeType": "application/json",
-            "temperature": temperature,
-        },
+        "generationConfig": generation_config,
     }
 
-    async with httpx.AsyncClient(timeout=45.0) as client:
-        response = await client.post(
-            url,
-            headers={"x-goog-api-key": settings.gemini_api_key},
-            json=payload,
+    async with httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=8.0)) as client:
+        resp = await client.post(url, headers=headers, json=payload)
+
+    if resp.status_code != 200:
+        raise httpx.HTTPStatusError(
+            f"Gemini {resp.status_code}: {resp.text[:300]}",
+            request=resp.request,
+            response=resp,
         )
+    return resp.json()
 
-    if response.status_code >= 400:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Erro no Gemini ({response.status_code}): {response.text[:300]}",
-        )
 
-    data = response.json()
-    text = (
-        data.get("candidates", [{}])[0]
-        .get("content", {})
-        .get("parts", [{}])[0]
-        .get("text", "")
-    )
+async def generate_json_from_gemini(
+    prompt: str,
+    temperature: float = 0.1,
+    *,
+    fast: bool = False,
+    timeout: float = 45.0,
+) -> dict[str, Any]:
+    primary = settings.gemini_model
+    fallback = getattr(settings, "gemini_fallback_model", "") or ""
+    models = list(dict.fromkeys(m for m in [primary, fallback] if m))
 
-    try:
-        return json.loads(_strip_markdown_fences(text))
-    except json.JSONDecodeError as exc:
-        raise HTTPException(status_code=502, detail="Resposta do Gemini não veio em JSON válido.") from exc
+    last_error = "nenhum modelo configurado"
+    last_exc: Exception | None = None
+    for model in models:
+        for attempt in range(2):
+            try:
+                raw_data = await _call_gemini_once(model, prompt, temperature, fast, timeout)
+                candidates = raw_data.get("candidates") or [{}]
+                parts = candidates[0].get("content", {}).get("parts", [])
+                text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
+                return _extract_json_dict(text)
+            except (httpx.HTTPError, ValueError) as exc:
+                last_exc = exc
+                # Erros de tempo esgotado vêm sem mensagem: o nome do erro ajuda a identificar
+                last_error = f"{model}: {type(exc).__name__} {exc}".strip()
+                logger.warning("Falha no Gemini (tentativa %s): %s", attempt + 1, last_error)
+
+                # Repetir um pedido que estourou o tempo só dobra a espera
+                if isinstance(exc, httpx.TimeoutException) or attempt == 1:
+                    break
+                if (
+                    isinstance(exc, httpx.HTTPStatusError)
+                    and exc.response.status_code not in RETRYABLE_STATUS
+                ):
+                    break
+                await asyncio.sleep(0.8 + random.uniform(0.05, 0.25))
+
+    raise RuntimeError(f"Falha ao gerar resposta no Gemini: {last_error}") from last_exc

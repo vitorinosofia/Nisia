@@ -20,7 +20,7 @@ export function Home() {
 
           <div className="lg:col-span-6 lg:border-l-[1.5px] border-t-[1.5px] lg:border-t-0 border-[#1F1F1F] bg-[#9CC322] flex">
             <img
-              src="/hero-editorial.svg"
+              src="/hero-inicio.svg"
               alt="Ilustração editorial da nísia com mulher em fundo verde-limão, asterisco em laranja e seta em rosa"
               className="w-full h-full min-h-[280px] lg:min-h-[430px] object-cover block"
             />

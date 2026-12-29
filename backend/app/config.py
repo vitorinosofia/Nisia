@@ -13,16 +13,23 @@ def _clean_env_value(name: str, default: str = "") -> str:
     return value
 
 
-def _normalize_model(raw_model: str) -> str:
+def _normalize_model(raw_model: str, default: str = "") -> str:
     cleaned = raw_model.strip().strip('"').strip("'")
     if cleaned.startswith("models/"):
         cleaned = cleaned.removeprefix("models/")
-    return cleaned or "gemini-3.5-flash-lite"
+    return cleaned or default
 
 
 class Settings:
     gemini_api_key: str = _clean_env_value("GEMINI_API_KEY", "")
-    gemini_model: str = _normalize_model(_clean_env_value("GEMINI_MODEL", "gemini-3.5-flash-lite"))
+    gemini_model: str = _normalize_model(
+        _clean_env_value("GEMINI_MODEL", "gemini-2.5-flash"),
+        default="gemini-2.5-flash",
+    )
+    gemini_fallback_model: str = _normalize_model(
+        _clean_env_value("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash-lite"),
+        default="",
+    )
     cors_origins: list[str] = [
         origin.strip().strip('"').strip("'")
         for origin in _clean_env_value(

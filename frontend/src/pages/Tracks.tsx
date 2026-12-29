@@ -4,9 +4,9 @@ import { PageHeader } from '../components/PageHeader';
 import { FilterSidebar } from '../components/FilterSidebar';
 import { CatalogCard } from '../components/CatalogCard';
 import { RecommendationCard } from '../components/RecommendationCard';
-import { frontendWebCourse } from '../data/courses/frontend-web';
+import { baseFrontendWebCourse } from '../data/courses/base-frontend-web';
 
-const TRACKS_AND_COURSES = [frontendWebCourse];
+const TRACKS_AND_COURSES = [baseFrontendWebCourse];
 
 const AREAS = ['Todas', 'Frontend', 'Backend & Dados', 'Gestão', 'Atendimento'];
 

@@ -4,7 +4,7 @@ const NAV_ITEMS = [
   { label: 'Análise', path: '/analise' },
   { label: 'Trilhas de aprendizagem', path: '/trilhas' },
   { label: 'Vagas de trabalho', path: '/vagas' },
-  { label: 'Cursos', path: '/cursos' },
+  { label: 'Para empresas', path: '/empresas' },
 ];
 
 export function NavPill({ className = '' }: { className?: string }) {

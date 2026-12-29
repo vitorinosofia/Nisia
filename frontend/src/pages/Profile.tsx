@@ -6,7 +6,6 @@ import {
   Briefcase,
   Check,
   FileText,
-  Link2,
   LogOut,
   Pencil,
   Trash2,
@@ -53,8 +52,6 @@ export function Perfil() {
   const [resumes, setResumes] = useState<SavedResumeItem[]>([]);
   const [resumeMode, setResumeMode] = useState<ResumeSourceMode>('pdf');
   const [pdfFile, setPdfFile] = useState<File | null>(null);
-  const [builderTitle, setBuilderTitle] = useState('Currículo Base — nísia');
-  const [builderText, setBuilderText] = useState('');
 
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -165,12 +162,11 @@ export function Perfil() {
         linkedinUrl: profile.linkedin_url,
         mode: resumeMode,
         pdfFile,
-        builderTitle,
-        builderText,
+        builderTitle: '',
+        builderText: '',
       });
 
       setPdfFile(null);
-      setBuilderText('');
       await loadAccount();
       setFeedback('Currículo e preferências salvos no seu perfil.');
     } catch (err) {
@@ -464,46 +460,19 @@ export function Perfil() {
               Enviar PDF
             </button>
 
-            <button
-              type="button"
-              onClick={() => setResumeMode('linkedin')}
-              className={`p-3 rounded-[12px] border text-left text-xs font-bold flex items-center gap-2 ${
-                resumeMode === 'linkedin'
-                  ? 'border-[#6B0F62] bg-[#F4E7F1] text-[#6B0F62]'
-                  : 'border-[#DACECA] bg-[#FFFDFA] text-[#251823]'
-              }`}
-            >
-              <Link2 className="w-4 h-4 shrink-0" />
-              Link do LinkedIn
-            </button>
+           
+<Link
+  to="/curriculo/criar"
+  className="inline-flex items-center gap-2 rounded-full border border-[#DACECA] bg-[#FFFDFA] px-4 py-2.5 text-xs font-extrabold text-[#251823] hover:bg-[#F4E7F1]"
+>
+  <FileText className="w-4 h-4" />
+  <span>Montar currículo aqui</span>
+  <ArrowUpRight className="w-3.5 h-3.5" />
+</Link>
 
-            <button
-              type="button"
-              onClick={() => setResumeMode('builder')}
-              className={`p-3 rounded-[12px] border text-left text-xs font-bold flex items-center gap-2 ${
-                resumeMode === 'builder'
-                  ? 'border-[#6B0F62] bg-[#F4E7F1] text-[#6B0F62]'
-                  : 'border-[#DACECA] bg-[#FFFDFA] text-[#251823]'
-              }`}
-            >
-              <FileText className="w-4 h-4 shrink-0" />
-              Montar currículo aqui
-            </button>
           </div>
 
-          <label className="block space-y-1">
-            <span className="text-[12px] font-extrabold text-[#251823]">
-              URL do LinkedIn (vínculo no perfil)
-            </span>
-            <input
-              type="url"
-              value={profile.linkedin_url}
-              onChange={(e) => setProfile({ ...profile, linkedin_url: e.target.value })}
-              placeholder="https://www.linkedin.com/in/seu-perfil"
-              className="nisia-input text-[13px]"
-            />
-          </label>
-
+         
           {resumeMode === 'pdf' && (
             <label className="block space-y-1">
               <span className="text-[12px] font-extrabold text-[#251823]">
@@ -516,34 +485,6 @@ export function Perfil() {
                 className="nisia-input text-[13px]"
               />
             </label>
-          )}
-
-          {resumeMode === 'builder' && (
-            <div className="space-y-3 rounded-[14px] bg-[#FAF6F0] border border-[#DACECA] p-4">
-              <label className="block space-y-1">
-                <span className="text-[12px] font-extrabold text-[#251823]">
-                  Título do currículo
-                </span>
-                <input
-                  type="text"
-                  value={builderTitle}
-                  onChange={(e) => setBuilderTitle(e.target.value)}
-                  className="nisia-input text-[13px]"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[12px] font-extrabold text-[#251823]">
-                  Resumo, experiências e habilidades
-                </span>
-                <textarea
-                  rows={4}
-                  value={builderText}
-                  onChange={(e) => setBuilderText(e.target.value)}
-                  placeholder="Escreva suas experiências, cursos e ferramentas..."
-                  className="nisia-input text-[13px]"
-                />
-              </label>
-            </div>
           )}
 
           <button type="submit" disabled={saving} className="nisia-btn-primary">

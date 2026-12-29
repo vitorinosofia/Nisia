@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { Navbar } from './Navbar';
 import { Footer } from './Footer';
 
-const AUTH_ROUTES = ['/entrar', '/redefinir-senha'];
+const AUTH_ROUTES = ['/entrar', '/redefinir-senha', '/empresas/entrar', '/empresas/cadastro'];
 
 export function Layout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();

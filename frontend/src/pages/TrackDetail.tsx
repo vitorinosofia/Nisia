@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
-import { frontendWebCourse } from '../data/courses/frontend-web';
+import { baseFrontendWebCourse } from '../data/courses/base-frontend-web';
 import { useTrackProgress } from '../hooks/useTrackProgress';
 import { CourseSidebar } from '../components/CourseSidebar';
 import { LessonMediaPanel } from '../components/LessonMediaPanel';
 import { LessonReader } from '../components/LessonReader';
 import { MiniTerminal } from '../components/MiniTerminal';
 
-const TRILHAS_E_CURSOS = [frontendWebCourse];
+const TRILHAS_E_CURSOS = [baseFrontendWebCourse];
 
 const COR_CAPA = {
   orange: 'bg-[#F47B20]',
