@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { pythonApi } from '../lib/pythonApi';
 
 // Use o mesmo endereço da API que a página de análise usa
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
@@ -176,6 +177,7 @@ export function ResumeBuilder() {
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [formalizing, setFormalizing] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [original, setOriginal] = useState<{
     targetRole: string;
     summary: string;
@@ -274,21 +276,33 @@ export function ResumeBuilder() {
     setTimeout(() => setCopied(false), 1800);
   }
 
-  function handleDownloadTxt() {
+  async function handleDownloadPdf() {
     if (!resumeText) return;
-    const slug = (title || 'curriculo')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '');
-    const blob = new Blob([resumeText], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${slug || 'curriculo'}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+
+    setExportingPdf(true);
+    setFeedback(null);
+    try {
+      const { blob, filename } = await pythonApi.exportBuiltResumePdf({
+        final_resume_text: resumeText,
+        job_title: title || 'Currículo',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setFeedback({ type: 'ok', text: 'PDF gerado e pronto para baixar.' });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? `Não foi possível gerar o PDF. ${err.message}` : 'Não foi possível gerar o PDF.',
+      });
+    } finally {
+      setExportingPdf(false);
+    }
   }
 
   async function handleFormalize() {
@@ -844,7 +858,9 @@ export function ResumeBuilder() {
               <button
                 type="button"
                 onClick={handleFormalize}
-                className="nisia-btn-secondary w-full sm:w-auto disabled:opacity-50"
+                disabled={formalizing}
+                aria-busy={formalizing}
+                className="nisia-btn-secondary w-full sm:w-auto disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Sparkles className={`w-4 h-4 ${formalizing ? 'animate-pulse' : ''}`} />
                 <span>{formalizing ? 'Formalizando...' : 'Formalizar meu currículo'}</span>
@@ -889,10 +905,11 @@ export function ResumeBuilder() {
               </button>
               <button
                 type="button"
-                onClick={handleDownloadTxt}
-                className="rounded-full border border-[#1F1F1F] bg-[#6B0F62] px-3 py-1 text-[11px] font-bold text-[#FFFDFA]"
+                onClick={() => void handleDownloadPdf()}
+                disabled={exportingPdf || !resumeText}
+                className="rounded-full border border-[#1F1F1F] bg-[#6B0F62] px-3 py-1 text-[11px] font-bold text-[#FFFDFA] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Baixar .txt
+                {exportingPdf ? 'Gerando PDF...' : 'Baixar PDF'}
               </button>
             </div>
           </div>

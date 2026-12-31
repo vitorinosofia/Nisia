@@ -41,6 +41,12 @@ export const pythonApi = {
     job_url?: string | null;
   }) => postJson('/analyze-resume', payload),
 
+  explainGap: (payload: {
+    skill: string;
+    reason: string;
+    job_title?: string;
+  }) => postJson<{ explanation: string }>('/explain-gap', payload),
+
   adaptResume: (payload: {
     resume_text: string;
     job_description: string;
@@ -84,5 +90,26 @@ export const pythonApi = {
     const filename = match?.[1] || 'curriculo-adaptado-nisia.pdf';
     const blob = await res.blob();
     return { blob, filename };
+  },
+
+  async exportBuiltResumePdf(payload: {
+    final_resume_text: string;
+    job_title?: string | null;
+  }): Promise<{ blob: Blob; filename: string }> {
+    const res = await fetch(`${API_BASE_URL}/export-resume-pdf`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(errText || 'Falha ao gerar o PDF do currículo.');
+    }
+
+    const disposition = res.headers.get('Content-Disposition') || '';
+    const match = disposition.match(/filename="([^"]+)"/i);
+    const filename = match?.[1] || 'curriculo-nisia.pdf';
+    return { blob: await res.blob(), filename };
   },
 };

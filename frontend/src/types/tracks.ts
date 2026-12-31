@@ -54,7 +54,7 @@ export interface AtividadeEscrita {
 
 export interface Aula {
   id: string;
-  tipoAtividade: TipoAtividade; // 'aula' = leitura aprofundada | 'desafio' = bloco só de prática/prova
+  tipoAtividade?: TipoAtividade; // 'aula' = leitura aprofundada | 'desafio' = bloco só de prática/prova
   titulo: string;
   duracaoMin: number;
   resumo: string;

@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class MatchedSkill(BaseModel):
@@ -11,6 +11,17 @@ class MissingSkill(BaseModel):
     skill: str
     reason: str
     priority: Literal["alta", "média", "baixa"] = "média"
+
+    @field_validator("priority", mode="before")
+    @classmethod
+    def normalize_priority(cls, value: object) -> str:
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            if normalized == "media":
+                return "média"
+            if normalized in ("alta", "média", "baixa"):
+                return normalized
+        return "média"
 
 
 class AnalyzeRequest(BaseModel):
@@ -69,3 +80,42 @@ class ExportResumeResponse(BaseModel):
     filename: str
     markdown_content: str
     plain_text_content: str
+
+
+class CompanyProfileUpsert(BaseModel):
+    name: str = Field(default="", max_length=200)
+    tagline: str = Field(default="", max_length=500)
+    about: str = Field(default="", max_length=5000)
+    sector: str = Field(default="", max_length=200)
+    size: str = Field(default="", max_length=100)
+    location: str = Field(default="", max_length=200)
+    website: str = Field(default="", max_length=500)
+    culture_highlights: list[str] = Field(default_factory=list)
+    hiring_areas: list[str] = Field(default_factory=list)
+
+
+class CompanyJobCreate(BaseModel):
+    title: str = Field(..., min_length=3, max_length=300)
+    description: str = Field(default="", max_length=10000)
+    area: str = Field(default="", max_length=200)
+    seniority: str = Field(default="", max_length=100)
+    work_model: str = Field(default="", max_length=100)
+    location: str = Field(default="", max_length=200)
+    status: Literal["Ativa", "Rascunho"] = "Rascunho"
+
+
+class CompanyJobUpdate(BaseModel):
+    title: str | None = Field(default=None, max_length=300)
+    description: str | None = Field(default=None, max_length=10000)
+    area: str | None = Field(default=None, max_length=200)
+    seniority: str | None = Field(default=None, max_length=100)
+    work_model: str | None = Field(default=None, max_length=100)
+    location: str | None = Field(default=None, max_length=200)
+    status: Literal["Ativa", "Rascunho"] | None = None
+
+
+class CompanyMessageLog(BaseModel):
+    talent_id: str = Field(..., max_length=100)
+    talent_name: str = Field(default="", max_length=200)
+    subject: str = Field(default="", max_length=500)
+    message: str = Field(default="", max_length=10000)

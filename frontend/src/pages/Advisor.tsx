@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, Send } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { savePendingRedirect } from '../lib/pendingRedirect';
 
-// Use o mesmo endereço da API que a página de análise usa
+
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
 
 interface Job {
@@ -71,6 +72,11 @@ function preselect(jobs: Job[], resumeText: string): Job[] {
 
 export function Advisor() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const returnTo =
+    typeof (location.state as { returnTo?: string } | null)?.returnTo === 'string'
+      ? (location.state as { returnTo: string }).returnTo
+      : '/vagas';
   const [resumeText, setResumeText] = useState('');
   const [draft, setDraft] = useState('');
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -91,7 +97,9 @@ export function Advisor() {
       if (!active) return;
 
       if (!user) {
-        navigate('/entrar', { replace: true });
+        const pending = { pathname: '/consultor', search: location.search, state: location.state };
+        savePendingRedirect(pending);
+        navigate('/entrar', { replace: true, state: { from: pending } });
         return;
       }
 
@@ -119,7 +127,7 @@ export function Advisor() {
     return () => {
       active = false;
     };
-  }, [navigate]);
+  }, [location.search, location.state, navigate]);
 
   useEffect(() => {
     if (messages.length) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -184,7 +192,7 @@ export function Advisor() {
     <div className="w-full max-w-[860px] mx-auto px-5 pt-8 sm:pt-12 pb-10 space-y-6">
       <header className="space-y-2">
         <Link
-          to="/vagas"
+          to={returnTo}
           className="inline-flex items-center gap-1.5 text-[12px] font-extrabold text-[#6B0F62] hover:underline"
         >
           <ArrowLeft className="w-3.5 h-3.5" />

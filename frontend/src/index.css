@@ -121,9 +121,30 @@
   border-color: #6B0F62;
 }
 @media print {
+  @page {
+    margin: 12mm;
+  }
+
   body {
     background: #ffffff !important;
     color: #1f1f1f !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .lesson-print-area,
+  .lesson-print-area * {
+    visibility: visible !important;
+  }
+
+  .lesson-print-area {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
   }
 
   .no-print {
@@ -136,5 +157,74 @@
     margin: 0 !important;
     max-width: 100% !important;
     background: #ffffff !important;
+  }
+
+  .lesson-print-area section,
+  .lesson-print-area header,
+  .lesson-print-area pre,
+  .lesson-print-area ul {
+    break-inside: avoid-page;
+  }
+
+  .lesson-print-area pre {
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere !important;
+    border: 1px solid #d6d6d6 !important;
+  }
+}
+
+@keyframes nisiaFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes nisiaSlowSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.nisia-fade-up {
+  animation: nisiaFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nisia-asterisk-spin {
+  animation: nisiaSlowSpin 28s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nisia-fade-up,
+  .nisia-asterisk-spin {
+    animation: none !important;
+  }
+}
+
+@keyframes nisiaBadgeSwing {
+  0%, 100% {
+    transform: rotate(-2.5deg) translateY(0);
+  }
+  50% {
+    transform: rotate(2.5deg) translateY(-5px);
+  }
+}
+
+.nisia-badge-swing {
+  transform-origin: top center;
+  animation: nisiaBadgeSwing 4.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nisia-badge-swing {
+    animation: none !important;
+    transform: rotate(-2deg);
   }
 }

@@ -1,0 +1,9 @@
+export { CompanyHome } from './CompanyHome';
+export { CompanyAuth } from './CompanyAuth';
+export { CompanyDashboard } from './CompanyDashboard';
+export { CompanyProfile } from './CompanyProfile';
+export { CompanyTalents } from './CompanyTalents';
+export { CompanyJobs } from './CompanyJobs';
+export { CompanyTalentProfile } from './CompanyTalentProfile';
+export { CompanyTalentMessage } from './CompanyTalentMessage';
+export { CompanyJobEditor } from './CompanyJobEditor';

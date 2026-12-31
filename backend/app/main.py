@@ -5,7 +5,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
-from app.career_chat import router as career_chat_router
+from app.routers.career_chat import router as career_chat_router
+from app.routers.companies import router as companies_router
 from app.config import settings
 from app.resume_formalizer import router as resume_formalizer_router
 from app.schemas import (
@@ -18,11 +19,8 @@ from app.schemas import (
     MergeResumeResponse,
 )
 from app.services.gemini_client import generate_json_from_gemini
-from app.services.resume_extractor import (
-    extract_text_from_pdf_bytes,
-    normalize_resume_text,
-)
-from app.services.resume_exporter import build_filename, render_resume_pdf
+from app.services.resume_extractor import extract_text_from_pdf_bytes
+from app.services.resume_exporter import build_resume_filename, render_resume_pdf
 
 logger = logging.getLogger(__name__)
 
@@ -42,165 +40,176 @@ app.add_middleware(
 
 app.include_router(career_chat_router)
 app.include_router(resume_formalizer_router)
-
-# =============================================================================
-# Prompts e integração Gemini
-# =============================================================================
-
-
-def _build_analyze_prompt(body: AnalyzeRequest) -> str:
-    return f"""
-É o motor de análise da nísia.
-Use APENAS factos explícitos no currículo. Nunca invente cargos, cursos, métricas ou experiências.
-Responda em JSON com: match_score (0-100), headline, summary, matched_skills, missing_skills, study_plan.
-
-Vaga: {body.job_title or "Não informada"}
-URL: {body.job_url or "Não informada"}
-Descrição:
-{body.job_description}
-
-Currículo:
-{body.resume_text}
-"""
-
-
-def _build_adapt_prompt(body: AdaptResumeRequest) -> str:
-    matched_dump = [item.model_dump() for item in body.matched_skills]
-    missing_dump = [item.model_dump() for item in body.missing_skills]
-
-    return f"""
-Adapte o currículo abaixo para a vaga sem inventar experiências, empresas ou habilidades.
-Reorganize apenas o que já existe para destacar aderência e gere perguntas curtas (missing_prompts)
-sobre as lacunas para a candidata responder se tiver prática real nisso.
-
-Retorne JSON com:
-- adapted_resume_draft (string)
-- highlights_prioritized (lista de strings)
-- missing_prompts (lista de objetos com gap, question, placeholder)
-
-Vaga: {body.job_title or "Não informada"}
-Descrição:
-{body.job_description}
-Pontos compatíveis: {matched_dump}
-Lacunas: {missing_dump}
-Currículo original:
-{body.resume_text}
-"""
-
-
-def _build_merge_prompt(body: MergeResumeRequest) -> str:
-    answers_payload = [item.model_dump() for item in body.answers if item.answer.strip()]
-
-    return f"""
-É um assistente de revisão de currículo da nísia.
-Integre APENAS as respostas confirmadas pela candidata ao rascunho adaptado.
-Não invente métricas, cargos, empresas ou certificações que não estejam no rascunho ou nas respostas.
-Se alguma resposta for vaga ou parcial, inclua um lembrete curto em remaining_notes.
-
-Retorne JSON com:
-- final_resume_text (string)
-- incorporated_gaps (lista de strings)
-- remaining_notes (lista de strings)
-
-Vaga alvo: {body.job_title or "Não informada"}
-Rascunho adaptado:
-{body.adapted_resume_draft}
-
-Respostas confirmadas:
-{answers_payload}
-"""
-
-
-async def _call_gemini(prompt: str, temperature: float) -> dict:
-    """Chama o Gemini e converte qualquer falha em HTTPException."""
-    if not settings.gemini_api_key:
-        raise HTTPException(
-            status_code=500,
-            detail="GEMINI_API_KEY não encontrada em backend/.env.",
-        )
-
-    try:
-        data = await generate_json_from_gemini(prompt, temperature=temperature)
-        if not isinstance(data, dict):
-            raise ValueError("Resposta inválida do Gemini.")
-        return data
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.exception("Erro ao chamar o Gemini")
-        msg = str(exc)
-        unavailable = "503" in msg or "UNAVAILABLE" in msg or "high demand" in msg.lower()
-        raise HTTPException(
-            status_code=503 if unavailable else 502,
-            detail=f"Erro no Gemini: {msg[:300]}",
-        ) from exc
-
-
-def _validate_response(model, data: dict):
-    """Valida o JSON do Gemini contra o schema de resposta."""
-    try:
-        return model(**data)
-    except ValidationError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Resposta do Gemini fora do formato esperado: {exc.errors()[0].get('msg', 'inválido')}",
-        ) from exc
-
-
-# =============================================================================
-# Rotas
-# =============================================================================
+app.include_router(companies_router)
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "model": settings.gemini_model}
+async def health():
+    return {"status": "ok", "service": "nisia-python-api"}
+
+
+@app.post("/export-resume-pdf")
+async def export_resume_pdf(payload: ExportResumeRequest):
+    pdf_bytes = render_resume_pdf(payload.final_resume_text)
+    filename = build_resume_filename(payload.job_title or "curriculo")
+    return StreamingResponse(
+        iter([pdf_bytes]),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.post("/extract-pdf")
-async def extract_pdf(file: UploadFile = File(...)) -> dict[str, object]:
-    if file.content_type not in ("application/pdf", "application/octet-stream"):
-        raise HTTPException(status_code=400, detail="Envie um ficheiro PDF válido.")
-
-    raw_bytes = await file.read()
-    return extract_text_from_pdf_bytes(raw_bytes, file.filename)
+async def extract_pdf(file: UploadFile = File(...)):
+    content_type = (file.content_type or "").lower()
+    if content_type not in ("application/pdf", "application/octet-stream"):
+        raise HTTPException(status_code=400, detail="Envie um arquivo PDF.")
+    return extract_text_from_pdf_bytes(await file.read(), file.filename)
 
 
 @app.post("/analyze-resume")
-async def analyze_resume(body: AnalyzeRequest) -> dict:
-    return await _call_gemini(_build_analyze_prompt(body), temperature=0.1)
+async def analyze_resume(payload: AnalyzeRequest):
+    prompt = f"""
+Você é um analisador de carreira da nísia.
+Compare APENAS o currículo com a vaga.
+Nunca invente experiências, formação, ferramentas ou habilidades.
+
+Responda apenas JSON com:
+- match_score: inteiro de 0 a 100
+- headline: título curto
+- summary: resumo objetivo
+- matched_skills: lista de {{skill, evidence}}
+- missing_skills: lista de {{skill, reason, priority}}
+- study_plan: lista de {{gap, duration, steps}}
+
+Vaga: {payload.job_title or "Não informada"}
+Descrição:
+{payload.job_description}
+
+Currículo:
+{payload.resume_text}
+"""
+    try:
+        data = await generate_json_from_gemini(prompt, temperature=0.1)
+        if not isinstance(data, dict):
+            raise ValueError("Resposta inválida.")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Erro no Gemini: {str(exc)[:300]}") from exc
+
+    match_score = max(0, min(100, round(float(data.get("match_score", 0)))))
+    return {
+        "match_score": match_score,
+        "headline": str(data.get("headline") or "Resultado de compatibilidade"),
+        "summary": str(data.get("summary") or "Leitura baseada nas evidências fornecidas."),
+        "matched_skills": data.get("matched_skills") if isinstance(data.get("matched_skills"), list) else [],
+        "missing_skills": data.get("missing_skills") if isinstance(data.get("missing_skills"), list) else [],
+        "study_plan": data.get("study_plan") if isinstance(data.get("study_plan"), list) else [],
+    }
 
 
 @app.post("/adapt-resume", response_model=AdaptResumeResponse)
-async def adapt_resume(body: AdaptResumeRequest) -> AdaptResumeResponse:
-    data = await _call_gemini(_build_adapt_prompt(body), temperature=0.15)
-    return _validate_response(AdaptResumeResponse, data)
+async def adapt_resume(payload: AdaptResumeRequest):
+    prompt = f"""
+Você adapta currículo à vaga sem inventar dados.
+Use apenas o currículo original e os elementos comprovados abaixo.
+Reorganize e priorize informações. Formule lacunas como perguntas, nunca como fatos.
+
+Responda apenas JSON com:
+- adapted_resume_draft
+- highlights_prioritized
+- missing_prompts: lista de {{"gap","question","placeholder"}}
+- disclaimer
+
+Cargo da vaga: {payload.job_title or "Não informado"}
+Descrição:
+{payload.job_description}
+
+Currículo original:
+{payload.resume_text}
+
+Habilidades correspondentes:
+{payload.matched_skills}
+
+Lacunas:
+{payload.missing_skills}
+"""
+    try:
+        data = await generate_json_from_gemini(prompt, temperature=0.2)
+        return AdaptResumeResponse(
+            adapted_resume_draft=str(data.get("adapted_resume_draft") or payload.resume_text),
+            highlights_prioritized=data.get("highlights_prioritized") if isinstance(data.get("highlights_prioritized"), list) else [],
+            missing_prompts=data.get("missing_prompts") if isinstance(data.get("missing_prompts"), list) else [],
+        )
+    except HTTPException:
+        raise
+    except ValidationError as exc:
+        raise HTTPException(status_code=502, detail="O Gemini respondeu fora do formato esperado.") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Erro no Gemini: {str(exc)[:300]}") from exc
 
 
 @app.post("/adapt-resume/merge", response_model=MergeResumeResponse)
-async def merge_resume_answers(body: MergeResumeRequest) -> MergeResumeResponse:
-    data = await _call_gemini(_build_merge_prompt(body), temperature=0.15)
-    return _validate_response(MergeResumeResponse, data)
+async def merge_adapted_resume(payload: MergeResumeRequest):
+    if not payload.answers:
+        return MergeResumeResponse(
+            final_resume_text=payload.adapted_resume_draft,
+            incorporated_gaps=[],
+            remaining_notes=["Nenhuma resposta confirmada foi fornecida."],
+        )
 
-
-@app.post("/adapt-resume/export", response_model=ExportResumeResponse)
-def export_adapted_resume(body: ExportResumeRequest) -> ExportResumeResponse:
-    clean_text = normalize_resume_text(body.final_resume_text)
-
-    return ExportResumeResponse(
-        filename=build_filename(body.job_title, "md"),
-        markdown_content=f"{clean_text}\n",
-        plain_text_content=clean_text,
+    incorporated = [answer.gap for answer in payload.answers]
+    final_text = payload.adapted_resume_draft
+    additions = "\n".join(
+        f"- {answer.gap}: {answer.answer}" for answer in payload.answers
+    )
+    final_text = f"{final_text.rstrip()}\n\nINFORMAÇÕES CONFIRMADAS\n{additions}"
+    return MergeResumeResponse(
+        final_resume_text=final_text,
+        incorporated_gaps=incorporated,
+        remaining_notes=[],
     )
 
 
 @app.post("/adapt-resume/export-pdf")
-def export_adapted_resume_pdf(body: ExportResumeRequest) -> StreamingResponse:
-    clean_text = normalize_resume_text(body.final_resume_text)
-    filename = build_filename(body.job_title, "pdf")
-
+async def export_adapted_resume_pdf(payload: ExportResumeRequest):
+    pdf_bytes = render_resume_pdf(payload.final_resume_text)
+    filename = build_resume_filename(payload.job_title or "curriculo-adaptado")
     return StreamingResponse(
-        render_resume_pdf(clean_text, body.job_title),
+        iter([pdf_bytes]),
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@app.post("/explain-gap")
+async def explain_gap(payload: dict):
+    skill = str(payload.get("skill") or "").strip()
+    reason = str(payload.get("reason") or "").strip()
+    job_title = str(payload.get("job_title") or "").strip()
+    if not skill:
+        raise HTTPException(status_code=400, detail="Informe a habilidade para explicar.")
+
+    prompt = f"""
+Explique em português do Brasil, de forma breve e prática, como a pessoa pode desenvolver esta lacuna.
+Não invente experiência nem prometa contratação.
+Use até 4 frases e sugira um exercício concreto.
+
+Habilidade: {skill}
+Motivo da lacuna: {reason or "Não há evidência suficiente no currículo."}
+Vaga: {job_title or "Não informada"}
+"""
+    try:
+        data = await generate_json_from_gemini(
+            f"{prompt}\nResponda JSON com: {{\"explanation\":\"...\"}}",
+            temperature=0.2,
+        )
+        explanation = str(data.get("explanation") or "").strip()
+        if not explanation:
+            raise ValueError("Resposta sem explicação.")
+        return {"explanation": explanation}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Erro no Gemini: {str(exc)[:300]}") from exc

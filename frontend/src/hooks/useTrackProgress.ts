@@ -1,65 +1,140 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
-export function useTrackProgress(slug: string) {
-  const [concluidas, setConcluidas] = useState<string[]>([]);
-  const [userId, setUserId] = useState<string | undefined>();
+function storageKey(trackSlug: string) {
+  return `nisia_track_progress_${trackSlug}`;
+}
 
-  useEffect(() => {
-    let ativo = true;
-    const chaveLocal = `nisia_trilha_${slug}`;
+interface StoredProgress {
+  completedSteps: string[];
+  lastLessonId: string | null;
+}
 
-    async function carregar() {
-      const local: string[] = JSON.parse(localStorage.getItem(chaveLocal) || '[]');
-      if (ativo) setConcluidas(local);
+export function useTrackProgress(trackSlug: string) {
+  const [completedSteps, setCompletedSteps] = useState<string[]>([]);
+  const [lastLessonId, setLastLessonId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
-      const { data: auth } = await supabase.auth.getUser();
-      const uid = auth.user?.id;
-      if (!ativo || !uid) return;
-      setUserId(uid);
+  const persistRemote = useCallback(
+    async (nextCompleted: string[], nextLastLessonId: string | null) => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) return;
 
-      const { data } = await supabase
-        .from('track_progress')
-        .select('completed_steps')
-        .eq('user_id', uid)
-        .eq('track_slug', slug)
-        .maybeSingle();
-
-      if (ativo && Array.isArray(data?.completed_steps)) {
-        setConcluidas(data.completed_steps);
-        localStorage.setItem(chaveLocal, JSON.stringify(data.completed_steps));
-      }
-    }
-
-    carregar();
-    return () => {
-      ativo = false;
-    };
-  }, [slug]);
-
-  async function alternarAula(aulaId: string, forcarConcluir = false) {
-    const jaExiste = concluidas.includes(aulaId);
-    if (forcarConcluir && jaExiste) return;
-
-    const atualizadas = jaExiste
-      ? concluidas.filter((id) => id !== aulaId)
-      : [...concluidas, aulaId];
-
-    setConcluidas(atualizadas);
-    localStorage.setItem(`nisia_trilha_${slug}`, JSON.stringify(atualizadas));
-
-    if (userId) {
       await supabase.from('track_progress').upsert(
         {
-          user_id: userId,
-          track_slug: slug,
-          completed_steps: atualizadas,
+          user_id: user.id,
+          track_slug: trackSlug,
+          completed_steps: nextCompleted,
+          last_lesson_id: nextLastLessonId,
           updated_at: new Date().toISOString(),
         },
-        { onConflict: 'user_id,track_slug' }
+        { onConflict: 'user_id,track_slug' },
       );
-    }
-  }
+    },
+    [trackSlug],
+  );
 
-  return { concluidas, alternarAula };
+  useEffect(() => {
+    let active = true;
+
+    async function load() {
+      setLoading(true);
+      let localCompleted: string[] = [];
+      let localLastLesson: string | null = null;
+
+      const localRaw = localStorage.getItem(storageKey(trackSlug));
+      if (localRaw) {
+        try {
+          const parsed = JSON.parse(localRaw) as StoredProgress | string[];
+          if (Array.isArray(parsed)) {
+            localCompleted = parsed;
+          } else {
+            localCompleted = Array.isArray(parsed.completedSteps) ? parsed.completedSteps : [];
+            localLastLesson = parsed.lastLessonId ?? null;
+          }
+          if (active) {
+            setCompletedSteps(localCompleted);
+            setLastLessonId(localLastLesson);
+          }
+        } catch {
+          // ignora JSON local inválido
+        }
+      }
+
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (user && active) {
+        const { data } = await supabase
+          .from('track_progress')
+          .select('completed_steps, last_lesson_id')
+          .eq('user_id', user.id)
+          .eq('track_slug', trackSlug)
+          .maybeSingle();
+
+        if (data && active) {
+          const remoteCompleted = Array.isArray(data.completed_steps)
+            ? data.completed_steps
+            : localCompleted;
+          const remoteLastLesson = data.last_lesson_id ?? localLastLesson;
+          setCompletedSteps(remoteCompleted);
+          setLastLessonId(remoteLastLesson);
+          localStorage.setItem(
+            storageKey(trackSlug),
+            JSON.stringify({ completedSteps: remoteCompleted, lastLessonId: remoteLastLesson }),
+          );
+        }
+      }
+
+      if (active) setLoading(false);
+    }
+
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [trackSlug]);
+
+  const setCurrentLesson = useCallback(
+    (lessonId: string) => {
+      setLastLessonId(lessonId);
+      setCompletedSteps((currentCompleted) => {
+        localStorage.setItem(
+          storageKey(trackSlug),
+          JSON.stringify({ completedSteps: currentCompleted, lastLessonId: lessonId }),
+        );
+        void persistRemote(currentCompleted, lessonId);
+        return currentCompleted;
+      });
+    },
+    [persistRemote, trackSlug],
+  );
+
+  const toggleStep = useCallback(
+    async (stepId: string) => {
+      setCompletedSteps((prev) => {
+        const next = prev.includes(stepId)
+          ? prev.filter((id) => id !== stepId)
+          : [...prev, stepId];
+
+        setLastLessonId((currentLast) => {
+          const nextLast = currentLast ?? stepId;
+          localStorage.setItem(
+            storageKey(trackSlug),
+            JSON.stringify({ completedSteps: next, lastLessonId: nextLast }),
+          );
+          void persistRemote(next, nextLast);
+          return nextLast;
+        });
+
+        return next;
+      });
+    },
+    [persistRemote, trackSlug],
+  );
+
+  return { completedSteps, lastLessonId, setCurrentLesson, toggleStep, loading };
 }

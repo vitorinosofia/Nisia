@@ -26,6 +26,8 @@ interface AdaptResultState {
   adaptResult?: AdaptResponse;
   jobTitle?: string;
   jobDescription?: string;
+  jobUrl?: string;
+  returnTo?: string;
   originalResumeText?: string;
 }
 
@@ -142,7 +144,9 @@ export function ResumeAdaptResult() {
           state={{
             jobTitle,
             jobDescription: initialPayload?.jobDescription,
+            jobUrl: initialPayload?.jobUrl,
             resumeText: initialPayload?.originalResumeText,
+            returnTo: initialPayload?.returnTo || '/analise',
           }}
           className="inline-flex items-center gap-1.5 text-[12px] font-extrabold text-[#6B0F62] hover:underline"
         >

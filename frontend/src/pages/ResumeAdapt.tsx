@@ -37,6 +37,8 @@ interface AdaptResponse {
 interface AdaptLocationState {
   jobTitle?: string;
   jobDescription?: string;
+  jobUrl?: string;
+  returnTo?: string;
   resumeText?: string;
   matchedSkills?: MatchedSkill[];
   missingSkills?: MissingSkill[];
@@ -48,8 +50,19 @@ interface SavedResume {
   extracted_text: string;
 }
 
+type Priority = 'alta' | 'média' | 'baixa';
+
+function normalizePriority(value?: string): Priority {
+  const normalized = (value ?? '').trim().toLowerCase();
+  if (normalized === 'alta') return 'alta';
+  if (normalized === 'média' || normalized === 'media') return 'média';
+  if (normalized === 'baixa') return 'baixa';
+  return 'média';
+}
+
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const ADAPT_RESULT_STORAGE_KEY = 'nisia_adapt_result_v1';
+const ADAPT_INPUT_STORAGE_KEY = 'nisia_adapt_input_v1';
 
 function formatAdaptError(rawMessage: string): string {
   if (rawMessage === 'Failed to fetch') {
@@ -70,21 +83,56 @@ export function ResumeAdapt() {
   const navigate = useNavigate();
   const { state } = useLocation() as { state?: AdaptLocationState | null };
 
+  const initialPayload = (() => {
+    if (state?.jobTitle || state?.jobDescription || state?.resumeText) return state;
+    try {
+      const raw = sessionStorage.getItem(ADAPT_INPUT_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as AdaptLocationState) : null;
+    } catch {
+      return null;
+    }
+  })();
+
   const [savedResumes, setSavedResumes] = useState<SavedResume[]>([]);
   const [selectedResumeId, setSelectedResumeId] = useState('');
   const [activeFileName, setActiveFileName] = useState(
-    state?.resumeText ? 'Currículo vindo da análise' : '',
+    initialPayload?.resumeText ? 'Currículo vindo da análise' : '',
   );
-  const [originalResumeText, setOriginalResumeText] = useState(state?.resumeText ?? '');
-  const [jobTitle, setJobTitle] = useState(state?.jobTitle ?? '');
-  const [jobDescription, setJobDescription] = useState(state?.jobDescription ?? '');
-  const [matchedSkills] = useState<MatchedSkill[]>(state?.matchedSkills ?? []);
-  const [missingSkills] = useState<MissingSkill[]>(state?.missingSkills ?? []);
+  const [originalResumeText, setOriginalResumeText] = useState(initialPayload?.resumeText ?? '');
+  const [jobTitle, setJobTitle] = useState(initialPayload?.jobTitle ?? '');
+  const [jobDescription, setJobDescription] = useState(initialPayload?.jobDescription ?? '');
+  const [matchedSkills] = useState<MatchedSkill[]>(initialPayload?.matchedSkills ?? []);
+  const [missingSkills] = useState<MissingSkill[]>(initialPayload?.missingSkills ?? []);
 
-  const [consent, setConsent] = useState(Boolean(state?.resumeText && state?.jobDescription));
+  const [consent, setConsent] = useState(Boolean(initialPayload?.resumeText && initialPayload?.jobDescription));
   const [extracting, setExtracting] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!state) return;
+    if (state.resumeText) setOriginalResumeText(state.resumeText);
+    if (state.jobTitle) setJobTitle(state.jobTitle);
+    if (state.jobDescription) setJobDescription(state.jobDescription);
+    if (state.resumeText && state.jobDescription) setConsent(true);
+  }, [state]);
+
+  useEffect(() => {
+    const payload: AdaptLocationState = {
+      jobTitle,
+      jobDescription,
+      resumeText: originalResumeText,
+      matchedSkills,
+      missingSkills,
+      jobUrl: state?.jobUrl,
+      returnTo: state?.returnTo,
+    };
+    try {
+      sessionStorage.setItem(ADAPT_INPUT_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Persiste apenas em memória se o storage estiver indisponível.
+    }
+  }, [jobTitle, jobDescription, originalResumeText, matchedSkills, missingSkills, state?.jobUrl, state?.returnTo]);
 
   useEffect(() => {
     let active = true;
@@ -104,7 +152,7 @@ export function ResumeAdapt() {
       setSavedResumes(data);
 
       setSelectedResumeId((prevSelected) => {
-        if (prevSelected || state?.resumeText) return prevSelected;
+        if (prevSelected || initialPayload?.resumeText) return prevSelected;
         setActiveFileName(data[0].file_name);
         setOriginalResumeText((prevText) => prevText.trim() || data[0].extracted_text);
         return data[0].id;
@@ -114,7 +162,7 @@ export function ResumeAdapt() {
     return () => {
       active = false;
     };
-  }, [state?.resumeText]);
+  }, [initialPayload?.resumeText]);
 
   async function handlePdfUpload(e: ChangeEvent<HTMLInputElement>) {
     const picked = e.target.files?.[0];
@@ -186,13 +234,18 @@ export function ResumeAdapt() {
         job_description: jobDescription.trim(),
         job_title: jobTitle.trim() || null,
         matched_skills: matchedSkills,
-        missing_skills: missingSkills,
+        missing_skills: missingSkills.map((item) => ({
+          ...item,
+          priority: normalizePriority(item.priority),
+        })),
       })) as AdaptResponse;
 
       const payload = {
         adaptResult: response,
         jobTitle: jobTitle.trim(),
         jobDescription: jobDescription.trim(),
+        jobUrl: state?.jobUrl,
+        returnTo: state?.returnTo || '/analise',
         originalResumeText: originalResumeText.trim(),
       };
 
@@ -215,16 +268,14 @@ export function ResumeAdapt() {
     <div className="w-full max-w-[1312px] mx-auto px-5 lg:px-0 py-6 sm:py-10 space-y-8 overflow-x-clip">
       <header className="space-y-2">
         <Link
-          to="/analise"
+          to={initialPayload?.returnTo || '/analise'}
           className="inline-flex items-center gap-1.5 text-[12px] font-extrabold text-[#6B0F62] hover:underline"
         >
           <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Voltar para análise</span>
+          <span>Voltar</span>
         </Link>
 
-        <p className="text-[11px] sm:text-[12px] font-extrabold uppercase tracking-[0.09em] text-[#6B0F62]">
-          Adaptação · Cópia segura
-        </p>
+        
         <h1 className="text-[35px] sm:text-[46px] lg:text-[57px] font-extrabold text-[#6B0F62] leading-[1.08] tracking-[-0.03em] lg:tracking-[-0.05em]">
           Adaptar currículo à vaga
         </h1>

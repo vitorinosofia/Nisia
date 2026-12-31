@@ -1,0 +1,29 @@
+import type { Aula } from '../../../../types/tracks';
+import { falhaFuncao, rodarFuncao } from '../../../runner';
+
+export const lesson12: Aula = {
+  id: 'fe-css-06',
+  titulo: 'Aula 6 · Flexbox e alinhamento de elementos',
+  duracaoMin: 18,
+  resumo: 'Alinhe menus e barras em um eixo com justify-content, align-items e gap.',
+  secoes: [
+    {
+      titulo: 'Eixos e quebra',
+      texto: 'flex-wrap permite quebrar itens quando não couberem na linha.',
+      codigoExemplo: '.menu { display: flex; gap: 16px; flex-wrap: wrap; }',
+    },
+  ],
+  checkpoint: ['Usar gap em vez de margens improvisadas entre itens'],
+  desafio: {
+    linguagem: 'javascript',
+    enunciado: 'Implemente calcularGapTotal(qtdItens, gapPx) retornando gap acumulado.',
+    codigoInicial: 'function calcularGapTotal(qtdItens, gapPx) {\n  // seu código aqui\n}',
+    dicas: ['Se qtdItens <= 1, retorne 0.'],
+    validar: (codigo) => {
+      const fn = rodarFuncao(codigo, 'calcularGapTotal');
+      if (typeof fn !== 'function') return falhaFuncao('calcularGapTotal');
+      const out = Number((fn as (q: number, g: number) => unknown)(3, 16));
+      return [{ passou: out === 32, descricao: `Esperado: 32 | Recebido: ${out}` }];
+    },
+  },
+};

@@ -13,6 +13,7 @@ interface CatalogCardProps {
   actionLabel: string;
   to?: string;
   href?: string;
+  onAction?: () => void;
 }
 
 const COVER_COLORS = ['bg-[#F47B20]', 'bg-[#9CC322]', 'bg-[#F78AD0]'];
@@ -28,6 +29,7 @@ export function CatalogCard({
   actionLabel,
   to,
   href,
+  onAction,
 }: CatalogCardProps) {
   const coverColor = COVER_COLORS[index % COVER_COLORS.length];
 
@@ -63,7 +65,16 @@ export function CatalogCard({
 
       {/* Ação */}
       <div className="px-5 pb-5">
-        {to ? (
+        {onAction ? (
+          <button
+            type="button"
+            onClick={onAction}
+            className="inline-flex items-center gap-1 text-[13px] font-extrabold text-[#6B0F62] hover:underline"
+          >
+            <span>{actionLabel}</span>
+            <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+          </button>
+        ) : to ? (
           <Link
             to={to}
             className="inline-flex items-center gap-1 text-[13px] font-extrabold text-[#6B0F62] hover:underline"

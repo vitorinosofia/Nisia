@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 interface PageHeaderProps {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   subtitle: string;
   badgeText?: string;
@@ -17,7 +17,6 @@ const BADGE_BG = {
 };
 
 export function PageHeader({
-  eyebrow,
   title,
   subtitle,
   badgeText,
@@ -33,10 +32,7 @@ export function PageHeader({
   return (
     <div className="flex flex-col md:flex-row md:items-end justify-between gap-8 mb-10">
       <div>
-        <p className="text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.09em] text-[#57454F]">
-          {eyebrow}
-        </p>
-        <h1 className={`${titleSize} font-extrabold leading-[1.08] text-[#251823] mt-1.5`}>
+        <h1 className={`${titleSize} font-extrabold leading-[1.08] text-[#6B0F62]`}>
           {title}
         </h1>
         <p className="text-sm sm:text-[16px] leading-[1.42] text-[#57454F] mt-3 max-w-2xl">

@@ -22,15 +22,36 @@ export function TrilhaDetalhe() {
 
   const aulasPlanas = useMemo(() => item.modulos.flatMap((m) => m.aulas), [item]);
   const [aulaAtivaId, setAulaAtivaId] = useState(aulasPlanas[0]?.id ?? '');
-  const { concluidas, alternarAula } = useTrackProgress(item.slug);
+  const { completedSteps, toggleStep, setCurrentLesson } = useTrackProgress(item.slug);
 
   const aulaAtual = aulasPlanas.find((a) => a.id === aulaAtivaId) ?? aulasPlanas[0];
+  const aulaAtualIndex = aulasPlanas.findIndex((a) => a.id === aulaAtual?.id);
+  const aulaAnterior = aulaAtualIndex > 0 ? aulasPlanas[aulaAtualIndex - 1] : null;
+  const proximaAula =
+    aulaAtualIndex >= 0 && aulaAtualIndex < aulasPlanas.length - 1
+      ? aulasPlanas[aulaAtualIndex + 1]
+      : null;
   const percentual = aulasPlanas.length
-    ? Math.round((concluidas.length / aulasPlanas.length) * 100)
+    ? Math.round((completedSteps.length / aulasPlanas.length) * 100)
     : 0;
 
   if (!aulaAtual) {
     return null;
+  }
+
+  function selecionarAula(aulaId: string) {
+    setAulaAtivaId(aulaId);
+    setCurrentLesson(aulaId);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function irParaProximaAula() {
+    if (!completedSteps.includes(aulaAtual.id)) {
+      void toggleStep(aulaAtual.id);
+    }
+    if (proximaAula) {
+      selecionarAula(proximaAula.id);
+    }
   }
 
   return (
@@ -54,7 +75,7 @@ export function TrilhaDetalhe() {
             <p className="text-sm text-[#57454F] mt-1 break-words">{item.objetivo}</p>
           </div>
           <div className="text-xs font-extrabold text-[#251823] shrink-0">
-            Progresso: {concluidas.length}/{aulasPlanas.length} ({percentual}%)
+            Progresso: {completedSteps.length}/{aulasPlanas.length} ({percentual}%)
           </div>
         </div>
       </section>
@@ -64,8 +85,8 @@ export function TrilhaDetalhe() {
           <CourseSidebar
             modulos={item.modulos}
             aulaAtivaId={aulaAtual.id}
-            concluidas={concluidas}
-            onSelecionarAula={setAulaAtivaId}
+            concluidas={completedSteps}
+            onSelecionarAula={selecionarAula}
           />
         </div>
 
@@ -74,8 +95,15 @@ export function TrilhaDetalhe() {
             <LessonReader
               courseSlug={item.slug}
               lesson={aulaAtual}
-              completed={concluidas.includes(aulaAtual.id)}
-              onToggleComplete={() => alternarAula(aulaAtual.id)}
+              completed={completedSteps.includes(aulaAtual.id)}
+              onToggleComplete={() => void toggleStep(aulaAtual.id)}
+              onPrevLesson={aulaAnterior ? () => selecionarAula(aulaAnterior.id) : undefined}
+              prevLessonTitle={aulaAnterior?.titulo}
+              hasPrevLesson={Boolean(aulaAnterior)}
+              onNextLesson={proximaAula ? () => selecionarAula(proximaAula.id) : undefined}
+              nextLessonTitle={proximaAula?.titulo}
+              hasNextLesson={Boolean(proximaAula)}
+              onCompleteAndNext={irParaProximaAula}
             />
 
             <div className="no-print px-4 sm:px-6 lg:px-8 pb-6">
@@ -88,7 +116,7 @@ export function TrilhaDetalhe() {
               <MiniTerminal
                 aulaId={aulaAtual.id}
                 desafio={aulaAtual.desafio}
-                onAprovado={() => alternarAula(aulaAtual.id, true)}
+                onAprovado={() => void toggleStep(aulaAtual.id)}
               />
             </div>
           )}

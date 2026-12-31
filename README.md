@@ -1,8 +1,8 @@
 # nísia
 
-Plataforma de orientação profissional voltada a mulheres que desejam entrar, permanecer ou avançar no mercado de trabalho.
+Plataforma de orientação profissional voltada a mulheres que desejam entrar, permanecer ou avançar no mercado de trabalho — com área empresarial para divulgação de vagas, busca de talentos e contato estruturado.
 
-> Da experiência que a usuária já possui até o próximo passo concreto: o nísia analisa currículos, compara experiências com vagas, organiza oportunidades e conecta o aprendizado a trilhas e cursos.
+> Da experiência que a usuária já possui até o próximo passo concreto: o nísia analisa currículos, compara experiências com vagas, organiza oportunidades, conecta o aprendizado a trilhas e cursos e apoia o recrutamento via portal de empresas.
 
 [![React](https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -15,6 +15,7 @@ Plataforma de orientação profissional voltada a mulheres que desejam entrar, p
 ## Sumário
 
 - [Visão geral](#visão-geral)
+- [Concepção e uso de IA](#concepção-e-uso-de-ia)
 - [Funcionalidades](#funcionalidades)
 - [Arquitetura](#arquitetura)
 - [Estrutura do repositório](#estrutura-do-repositório)
@@ -38,68 +39,67 @@ Plataforma de orientação profissional voltada a mulheres que desejam entrar, p
 
 ## Visão geral
 
-O nísia transforma dados profissionais em uma jornada objetiva de desenvolvimento de carreira.
+O nísia transforma dados profissionais em uma jornada objetiva de desenvolvimento de carreira, sem inventar experiências ou credenciais.
 
-O fluxo principal é:
+Fluxo principal da candidata:
 
-1. A usuária cria uma conta ou entra na plataforma.
-2. Envia um currículo em PDF, utiliza texto salvo ou informa a própria experiência.
-3. Informa a descrição de uma vaga.
+1. Cria uma conta ou entra na plataforma.
+2. Envia um currículo em PDF, usa texto salvo ou informa a própria experiência.
+3. Informa a descrição de uma vaga (ou seleciona uma vaga da vitrine).
 4. O sistema compara o currículo com os requisitos da vaga.
-5. É exibido um resultado com aderência, habilidades já evidenciadas, lacunas e plano de estudo.
-6. A usuária pode explorar vagas, trilhas, cursos e acompanhar seu progresso.
+5. Exibe aderência, evidências encontradas, lacunas e plano de estudos.
+6. Permite adaptar o currículo com confirmação de lacunas, exportar (`.md` / PDF), explorar vagas, acompanhar candidaturas e estudar em trilhas/cursos.
 
-O projeto foi organizado para separar claramente:
+Fluxo empresarial:
 
-- Interface e experiência do usuário;
-- Serviço Python de análise;
-- Banco de dados, autenticação, armazenamento e Edge Functions do Supabase;
-- Configurações de editor e ferramentas de desenvolvimento.
+1. Acesso/cadastro empresarial e shell dedicado (`CompanyShell`).
+2. Gestão de perfil da empresa e CRUD de vagas (`Ativa`, `Rascunho`, `Encerrada`).
+3. Acompanhamento de etapas do processo seletivo, seleção em lote de candidatas compatíveis, vínculo de testes/provas por fase e disparo de notificações por e-mail.
+4. Busca e filtragem de talentos por cargo, habilidade e senioridade (`TALENT_LEVELS`).
+5. Visualização de perfil e registro/apoio de contato.
+
+---
+
+## Concepção e uso de IA
+
+- **Autoria e visão de produto:** A concepção do **nísia**, o recorte do problema, as regras de produto (como fidelidade estrita às evidências do currículo, consentimento LGPD explícito e separação entre candidatura e análise), a identidade visual e o fluxo das jornadas foram idealizados e conduzidos por mim.
+- **IA utilizada na construção:** O **Google Gemini** foi utilizado como ferramenta de apoio técnico durante o desenvolvimento — auxiliando na estruturação de componentes React/TypeScript, endpoints Python/FastAPI, consultas SQL/RLS no Supabase, revisões de acessibilidade e documentação — além de compor o motor de análise e adaptação de currículos em tempo de execução via API.
 
 ---
 
 ## Funcionalidades
 
-### Análise de currículo
+### Análise, adaptação e exportação de currículo
 
-- Upload de PDF com limite de 10 MB.
-- Extração local do texto de PDFs pesquisáveis no navegador.
-- Inserção ou edição manual do texto do currículo.
-- Utilização de currículos previamente salvos na conta.
-- Comparação com título, URL e descrição da vaga.
-- Geração de:
-  - pontuação de aderência;
-  - resumo da compatibilidade;
-  - habilidades correspondentes;
-  - habilidades ausentes;
-  - plano de estudos.
-- Consentimento explícito antes do envio dos dados para análise.
+- Upload de PDF com limite de 10 MB e extração local no navegador (`pdf.js`) ou via backend (`/extract-pdf`).
+- Inserção/edição manual e reutilização de currículos salvos na conta.
+- Comparação com título, URL e descrição da vaga (pontuação, resumo, habilidades correspondentes, lacunas e plano de estudos).
+- Adaptação baseada em evidências com perguntas para lacunas (`missing_prompts`), consolidação de respostas (`/adapt-resume/merge`) e exportação em Markdown (`/adapt-resume/export`) e PDF (`/adapt-resume/export-pdf`).
+- Consentimento explícito antes do envio dos dados.
 
-### Autenticação e perfil
+### Autenticação, perfil e privacidade
 
-- Cadastro e autenticação por Supabase Auth.
-- Recuperação de senha.
-- Perfil com nome, cargo de interesse, nível atual e LinkedIn.
-- Lista de currículos associados à conta.
-- Salvamento de currículos em PDF ou texto.
-- Exclusão de currículos e gerenciamento de arquivos no Storage.
+- Cadastro, login e recuperação de senha via Supabase Auth (com helper auxiliar de Firebase em `frontend/src/lib/firebase.ts`).
+- Perfil com nome, cargo de interesse, nível atual, LinkedIn e currículo ativo.
+- Gerenciamento de currículos no banco e no bucket privado `resumes`.
 
-### Vagas
+### Vagas e candidaturas
 
-- Consulta de vagas persistidas no Supabase.
-- Sincronização por meio da Edge Function `sync-jobs`.
-- Integração com fontes Gupy e JSearch.
-- Filtros por categoria e busca textual.
-- Classificação por Frontend, Backend & Dados, QA & Dados e DevOps & Cloud.
-- Envio de vaga diretamente para o fluxo de análise.
+- Consulta de vagas persistidas no Supabase (`public.jobs` e `public.company_jobs`).
+- Sincronização via Edge Function `sync-jobs` (com fontes externas configuradas nos Secrets).
+- Filtros por categoria e busca textual, separando análise de compatibilidade e candidatura.
+- Acompanhamento de candidaturas (`/minhas-candidaturas`) com linha do tempo de etapas e botão para testes anexados pela empresa.
 
-### Trilhas e cursos
+### Trilhas, cursos e prática
 
-- Trilhas organizadas por módulos e aulas.
-- Conteúdo didático com leitura, desafios e provas.
-- Cursos adicionais obtidos pela tabela `courses`.
-- Acompanhamento de aulas concluídas por usuário.
-- Interface preparada para filtros, busca e recomendação.
+- Conteúdo modular organizado por pasta de curso em `frontend/src/data/courses/` (ex.: `base-frontend-web`).
+- Leitura acessível, marca-texto por trecho ou parágrafo inteiro, leitura em voz alta, ajuste de fonte, exportação em PDF, preview interativo de código e questões de revisão.
+- Acompanhamento de progresso por usuária (`track_progress` + apoio local).
+
+### Portal de empresas
+
+- Páginas separadas em `frontend/src/pages/companies/` (`CompanyHome`, `CompanyAuth`, `CompanyDashboard`, `CompanyJobs`, `CompanyJobEditor`, `CompanyJobApplications`, `CompanyTalents`, `CompanyTalentProfile`, `CompanyTalentMessage`, `CompanyProfile`).
+- Integração com rotas autenticadas do FastAPI (`/companies/*`) e notificações por etapa via Edge Function (`notify-application-status`).
 
 ---
 
@@ -107,33 +107,27 @@ O projeto foi organizado para separar claramente:
 
 ```mermaid
 flowchart LR
-    U[Usuária] --> F[Frontend React + Vite]
+    U[Usuária / Empresa] --> F[Frontend React + Vite]
     F --> SA[Supabase Auth]
-    F --> SD[Supabase Database]
-    F --> SS[Supabase Storage]
+    F --> SD[Supabase Postgres + RLS]
+    F --> SS[Supabase Storage: resumes]
     F --> EF[Supabase Edge Functions]
     EF --> AI[Google Gemini]
-    EF --> JOBS[Gupy + JSearch]
-    F --> PY[FastAPI opcional]
-    PY --> PDF[pypdf]
+    EF --> JOBS[Fontes de vagas]
+    F --> PY[FastAPI Python]
+    PY --> PDF[pypdf + ReportLab]
     PY --> AI
+    PY --> SD
 ```
-
-### Fluxo de análise
-
-O frontend pode processar PDFs no navegador e enviar os dados para a Edge Function `analyze-resume`. O serviço Supabase pode registrar o resultado em `analyses` para usuárias autenticadas.
-
-Uma API Python separada também oferece endpoints equivalentes para extração de PDF e análise. Ela pode ser usada por testes locais, integrações independentes ou evolução da plataforma.
 
 ### Separação de responsabilidades
 
 | Camada | Responsabilidade |
 |---|---|
-| `frontend/` | Interface, rotas, estado, autenticação de cliente e chamadas de serviço |
-| `backend/` | Serviço HTTP Python/FastAPI, extração de PDF e integração com Gemini |
-| `supabase/functions/` | Processamento serverless, sincronização de vagas e análise remota |
-| `supabase/migrations/` | Evolução do esquema PostgreSQL |
-| `.vscode/` | Ambiente de desenvolvimento local para Python e Deno |
+| `frontend/` | Interface, rotas, estado, autenticação de cliente, catálogo modular de cursos e chamadas de serviço |
+| `backend/` | Serviço HTTP Python/FastAPI, extração de PDF, análise/adaptação/merge/exportação PDF, chat de carreira e rotas `/companies/*` |
+| `supabase/functions/` | Edge Functions serverless (`analyze-resume`, `sync-jobs`, `notify-application-status`, `delete-account`) |
+| `supabase/migrations/` | Evolução do esquema PostgreSQL, índices e políticas RLS |
 
 ---
 
@@ -142,39 +136,39 @@ Uma API Python separada também oferece endpoints equivalentes para extração d
 ```text
 nisia/
 ├── frontend/
-│   ├── public/                 # Arquivos estáticos e .htaccess
+│   ├── public/                     # Arquivos estáticos e .htaccess (SPA)
 │   ├── src/
-│   │   ├── assets/             # Recursos visuais do código
-│   │   ├── components/         # Componentes reutilizáveis
+│   │   ├── assets/                 # Recursos visuais
+│   │   ├── components/             # Layout, Navbar, LessonReader, CompanyShell, etc.
 │   │   ├── data/
-│   │   │   └── courses/        # Dados locais de trilhas e aulas
-│   │   ├── hooks/              # Hooks React
-│   │   ├── lib/                # Supabase, Firebase e utilitários
-│   │   ├── pages/              # Páginas associadas às rotas
-│   │   └── types/              # Tipos TypeScript compartilhados
+│   │   │   ├── companyTalents.ts   # TALENT_LEVELS e base inicial de talentos
+│   │   │   └── courses/            # 1 pasta por curso (meta, módulos, desafios, index)
+│   │   ├── hooks/                  # Hooks React (ex.: progresso de trilhas)
+│   │   ├── lib/                    # supabase.ts, firebase.ts, pythonApi.ts, pdf.ts
+│   │   ├── pages/
+│   │   │   └── companies/          # Telas separadas do portal empresarial
+│   │   └── types/                  # Tipos TypeScript compartilhados
 │   ├── .env.example
-│   ├── index.html
 │   ├── package.json
-│   ├── tsconfig*.json
 │   └── vite.config.ts
 ├── backend/
 │   ├── app/
-│   │   ├── main.py             # Aplicação FastAPI
-│   │   ├── schemas.py          # Modelos Pydantic
-│   │   └── __init__.py
+│   │   ├── main.py                 # App FastAPI + registro de routers
+│   │   ├── config.py               # Leitura de backend/.env
+│   │   ├── schemas.py              # Modelos Pydantic
+│   │   ├── routers/                # career_chat.py, companies.py
+│   │   └── services/               # gemini_client.py, resume_extractor.py, exporter
+│   ├── tests/                      # Testes com pytest
 │   ├── .env.example
 │   ├── requirements.txt
-│   └── .venv/                  # Ambiente local; ignorado pelo Git
+│   └── .venv/                      # Ambiente local (ignorado pelo Git)
 ├── supabase/
 │   ├── functions/
 │   │   ├── analyze-resume/
+│   │   ├── notify-application-status/
 │   │   └── sync-jobs/
 │   └── migrations/
-├── .vscode/
-│   ├── settings.json
-│   └── extensions.json
-├── .gitignore
-├── package.json                # Comandos centralizados do workspace
+├── package.json
 └── README.md
 ```
 
@@ -182,630 +176,209 @@ nisia/
 
 ## Tecnologias
 
-### Frontend
-
-- React 19
-- TypeScript
-- Vite 8
-- React Router
-- Tailwind CSS 4 por meio do plugin Vite
-- Supabase JavaScript
-- Firebase Authentication SDK, disponível como integração auxiliar
-- pdf.js
-- Lucide React
-
-### Backend
-
-- Python
-- FastAPI
-- Uvicorn
-- Pydantic
-- HTTPX
-- pypdf
-- python-dotenv
-- python-multipart
-
-### Plataforma
-
-- Supabase Auth
-- Supabase PostgreSQL
-- Supabase Storage
-- Supabase Edge Functions em Deno
-- Google Gemini
-- Gupy e JSearch
+- **Frontend:** React 19, TypeScript, Vite 8, React Router, Tailwind CSS 4 (`@tailwindcss/vite`), Supabase JS, Firebase SDK (auxiliar), `pdf.js`, Lucide React.
+- **Backend:** Python 3.10+, FastAPI, Uvicorn, Pydantic, HTTPX, `pypdf`, `reportlab`, `python-dotenv`, `python-multipart`.
+- **Plataforma:** Supabase (Auth, PostgreSQL + RLS, Storage, Edge Functions em Deno), Google Gemini API.
 
 ---
 
 ## Pré-requisitos
 
-- Node.js 20 ou superior.
-- npm 10 ou superior.
-- Python 3.10 ou superior.
-- Conta e projeto no Supabase.
-- Chave da API Google Gemini.
-- Para sincronização de vagas, chave opcional do JSearch.
-- PowerShell no Windows ou terminal compatível no ambiente utilizado.
+- Node.js 20+ e npm 10+
+- Python 3.10+
+- Projeto no Supabase configurado
+- Chave da API Google Gemini (para backend e/ou Edge Functions)
+- Supabase CLI (opcional para deploy de migrations, secrets e Edge Functions)
 
 ---
 
 ## Configuração inicial
 
-### 1. Clonar o repositório
+1. Clone o repositório e entre na pasta:
 
 ```powershell
 git clone <URL_DO_REPOSITORIO>
 cd nisia
 ```
 
-### 2. Instalar as dependências do frontend
-
-Na raiz do repositório:
+2. Instale as dependências do frontend:
 
 ```powershell
 npm run frontend:install
 ```
 
-### 3. Configurar o frontend
+3. Crie `frontend/.env` a partir de `frontend/.env.example` e reinicie o Vite sempre que alterar variáveis.
 
-```powershell
-Copy-Item frontend\.env.example frontend\.env
-```
-
-Preencha as variáveis de [frontend/.env.example](frontend/.env.example).
-
-### 4. Criar o ambiente Python
+4. Crie o ambiente virtual e instale as dependências do backend:
 
 ```powershell
 cd backend
 python -m venv .venv
-.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 cd ..
 ```
 
-Caso o PowerShell bloqueie a ativação do ambiente, consulte [Solução de problemas](#solução-de-problemas).
+5. Preencha `backend/.env` (`GEMINI_API_KEY`, `GEMINI_MODEL`, `CORS_ORIGINS`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`).
 
-### 5. Configurar o backend Python
-
-Preencha `backend/.env` com a chave Gemini e ajuste os originais permitidos pelo CORS.
-
-### 6. Configurar o Supabase
-
-No projeto Supabase:
-
-1. Aplique as migrations.
-2. Crie as tabelas usadas pela aplicação, caso ainda não existam.
-3. Crie o bucket Storage `resumes`.
-4. Configure políticas RLS adequadas.
-5. Implante as Edge Functions.
-6. Cadastre os Secrets necessários.
-
-Os detalhes estão em [Supabase](#supabase).
+6. Aplique migrations/SQL no Supabase, crie o bucket privado `resumes`, configure RLS e publique as Edge Functions necessárias.
 
 ---
 
 ## Como executar o projeto
 
-### Executar frontend e backend separadamente
-
-Abra dois terminais na raiz do repositório.
-
-#### Terminal 1 — frontend
+### Terminal 1 — Frontend
 
 ```powershell
 npm run frontend:dev
 ```
 
-A aplicação fica disponível em `http://localhost:5173` por padrão.
+Padrão: `http://localhost:5173`.
 
-#### Terminal 2 — backend Python
+### Terminal 2 — Backend Python
 
 ```powershell
 npm run backend:dev
 ```
 
-A API fica disponível em `http://127.0.0.1:8000`.
-
-Documentação automática:
-
-- Swagger UI: `http://127.0.0.1:8000/docs`
-- OpenAPI JSON: `http://127.0.0.1:8000/openapi.json`
-- Health check: `http://127.0.0.1:8000/health`
-
-### Executar diretamente pelo frontend
-
-```powershell
-cd frontend
-npm install
-npm run dev
-```
-
-### Executar diretamente pelo backend
-
-```powershell
-cd backend
-.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
+Padrão: `http://127.0.0.1:8000` (`GET /health`, `/docs`, `/openapi.json`).
 
 ---
 
 ## Navegação da aplicação
 
-| Caminho | Página | Finalidade |
-|---|---|---|
-| `/` | Início | Apresentação da plataforma e acesso às principais ações |
-| `/entrar` | Entrar | Login, cadastro e recuperação de senha |
-| `/analise` | Análise | Upload do currículo e descrição da vaga |
-| `/resultado` | Resultado | Apresentação do resultado da análise |
-| `/curriculo/montar` | Montar currículo | Redireciona para o perfil, onde o currículo pode ser gerenciado |
-| `/curriculo/adaptar` | Adaptar currículo | Adaptação do currículo para uma vaga |
-| `/vagas` | Vagas | Busca, filtros e sincronização de vagas |
-| `/trilhas` | Trilhas | Catálogo de trilhas de estudo |
-| `/trilhas/:slug` | Detalhe da trilha | Módulos, aulas e progresso |
-| `/cursos` | Cursos | Catálogo de cursos |
-| `/cursos/:slug` | Detalhe do curso | Conteúdo da trilha correspondente |
-| `/perfil` | Perfil | Dados pessoais, currículos e conta |
-
-### Percurso recomendado
-
-1. Acesse `/`.
-2. Entre ou crie sua conta em `/entrar`.
-3. Vá até `/perfil` para salvar seus dados e currículo.
-4. Abra `/analise`.
-5. Anexe um currículo ou selecione um currículo já salvo.
-6. Cole a descrição da vaga ou selecione uma vaga existente.
-7. Autorize o uso dos dados e envie a análise.
-8. Consulte `/resultado`.
-9. Explore `/trilhas` e `/cursos` para transformar lacunas em plano de aprendizado.
+| Caminho | Finalidade |
+|---|---|
+| `/` | Início |
+| `/entrar` | Autenticação e recuperação de senha |
+| `/analise` | Análise de currículo × vaga |
+| `/resultado` | Resultado e envio para adaptação |
+| `/curriculo/montar` | Construção guiada de currículo (`ResumeBuilder`) |
+| `/curriculo/adaptar` | Adaptação, confirmação de lacunas e exportação |
+| `/vagas` | Busca, filtros e sincronização de vagas |
+| `/minhas-candidaturas` | Acompanhamento de etapas e testes das vagas inscritas |
+| `/consultor` | Assistente/orientação de carreira |
+| `/trilhas` e `/trilhas/:slug` | Trilhas modulares e acompanhamento |
+| `/cursos` e `/cursos/:slug` | Catálogo e conteúdo de cursos |
+| `/perfil` | Dados pessoais, currículos e privacidade |
+| `/empresas/*` | Portal empresarial (dashboard, vagas, candidaturas, talentos, perfil e contato) |
 
 ---
 
 ## Variáveis de ambiente
 
-### Frontend: `frontend/.env`
+### Frontend (`frontend/.env`)
 
-| Variável | Obrigatória | Uso |
-|---|---:|---|
-| `VITE_SUPABASE_URL` | Sim | URL do projeto Supabase |
-| `VITE_SUPABASE_ANON_KEY` | Sim | Chave pública do cliente Supabase |
-| `VITE_FIREBASE_API_KEY` | Não* | Configuração auxiliar do Firebase |
-| `VITE_FIREBASE_AUTH_DOMAIN` | Não* | Domínio de autenticação Firebase |
-| `VITE_FIREBASE_PROJECT_ID` | Não* | ID do projeto Firebase |
-| `VITE_FIREBASE_APP_ID` | Não* | ID da aplicação Firebase |
+- `VITE_SUPABASE_URL` (obrigatória)
+- `VITE_SUPABASE_ANON_KEY` (obrigatória — chave pública; nunca usar `service_role`)
+- `VITE_API_URL` (recomendada em dev/prod, ex.: `http://127.0.0.1:8000`)
+- `VITE_FIREBASE_*` (opcionais, apenas para o helper auxiliar)
 
-\* O fluxo atual de autenticação da interface utiliza Supabase. As variáveis Firebase permanecem disponíveis para o helper existente em `frontend/src/lib/firebase.ts`.
+### Backend (`backend/.env`)
 
-Nunca coloque a service role key ou outro segredo administrativo no frontend.
+- `GEMINI_API_KEY`
+- `GEMINI_MODEL` (ex.: `gemini-2.5-flash` ou modelo ativo na chave)
+- `CORS_ORIGINS` (lista separada por vírgulas, ex.: `http://localhost:5173,http://127.0.0.1:5173`)
+- `SUPABASE_URL` e `SUPABASE_ANON_KEY` (validação de Bearer token e acesso via PostgREST respeitando RLS)
 
-### Backend Python: `backend/.env`
+### Secrets das Edge Functions (Supabase)
 
-| Variável | Padrão | Uso |
-|---|---|---|
-| `GEMINI_API_KEY` | vazio | Chave da API Gemini |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | Modelo usado pela API Python |
-| `CORS_ORIGINS` | origens locais 5173 e 4173 | Lista separada por vírgulas das origens permitidas |
-
-### Secrets das Edge Functions
-
-| Secret | Uso |
-|---|---|
-| `GEMINI_API_KEY` | Análise de currículo na Edge Function |
-| `SUPABASE_URL` | URL do projeto, normalmente já disponível |
-| `SUPABASE_ANON_KEY` | Identificação pública da requisição |
-| `SUPABASE_SERVICE_ROLE_KEY` | Operações administrativas necessárias ao sync de vagas |
-| `JSEARCH_API_KEY` | Fonte opcional de vagas JSearch |
+- `GEMINI_API_KEY`
+- Chaves de fontes externas habilitadas na `sync-jobs` (ex.: `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `JSEARCH_API_KEY` conforme o código implantado)
+- `SUPABASE_SERVICE_ROLE_KEY` (apenas no ambiente serverless; nunca no frontend)
 
 ---
 
 ## Supabase
 
-### Migration existente
-
-A migration:
-
-```text
-supabase/migrations/20261224_jobs_sync.sql
-```
-
-adiciona campos necessários ao catálogo de vagas:
-
-- `external_id`
-- `source_name`
-- `apply_url`
-- `category`
-- `posted_at`
-- `last_seen_at`
-
-Ela também cria índices para identificador externo e ordenação por sincronização.
-
-### Tabelas utilizadas
-
-| Tabela | Uso |
-|---|---|
-| `profiles` | Dados públicos do perfil |
-| `resumes` | Metadados e texto dos currículos |
-| `analyses` | Histórico de análises |
-| `jobs` | Catálogo de vagas |
-| `courses` | Catálogo externo de cursos |
-| `track_progress` | Progresso das trilhas por usuário |
-
-Os nomes e relações finais devem ser validados no schema real do projeto antes do deploy.
-
-### Storage
-
-O frontend utiliza o bucket `resumes` para PDFs associados à conta.
-
-Políticas recomendadas:
-
-- Usuárias autenticadas podem enviar arquivos somente em sua própria pasta.
-- Usuárias autenticadas podem ler e excluir seus próprios arquivos.
-- Operações administrativas não devem confiar no navegador.
-- Os nomes de arquivo devem ser sanitizados antes do upload.
-
-### Edge Functions
+- **Migrations:** aplique os arquivos em `supabase/migrations/` (incluindo campos de sincronização em `jobs`, etapas/provas em `company_jobs` e histórico em `company_job_applications`).
+- **Tabelas principais:** `profiles`, `resumes`, `analyses`, `jobs`, `courses`, `track_progress`, `companies`, `company_jobs`, `company_job_applications`, `company_messages` (valide nomes e RLS no schema ativo).
+- **Storage:** bucket privado `resumes` com políticas por pasta do usuário (`auth.uid()`).
+- **Edge Functions:**
 
 ```powershell
-supabase functions deploy analyze-resume
-supabase functions deploy sync-jobs
+supabase functions deploy analyze-resume --project-ref <PROJECT_REF>
+supabase functions deploy sync-jobs --project-ref <PROJECT_REF>
+supabase functions deploy notify-application-status --project-ref <PROJECT_REF>
 ```
-
-Para executar localmente:
-
-```powershell
-supabase functions serve analyze-resume --env-file supabase/functions/.env
-supabase functions serve sync-jobs --env-file supabase/functions/.env
-```
-
-Não commit secrets dentro de arquivos versionados.
 
 ---
 
 ## API FastAPI
 
-### Integração com Google Gemini
-
-O backend Python usa a API Google Gemini para:
-
-- gerar a análise comparativa entre currículo e vaga;
-- identificar habilidades correspondentes e lacunas;
-- produzir o plano de estudo;
-- gerar uma versão adaptada do currículo.
-
-A configuração é carregada de `backend/.env`, que não é versionado:
-
-```env
-GEMINI_API_KEY=
-GEMINI_MODEL=gemini-2.5-flash
-CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173
-```
-
-O modelo pode ser alterado em `GEMINI_MODEL`. O FastAPI usa a chave pelo cabeçalho `x-goog-api-key` no endpoint de geração:
-
-```text
-https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent
-```
-
-Sem `GEMINI_API_KEY`, os endpoints de análise e adaptação retornam erro HTTP 500. A chave real não deve ser armazenada no código ou no README.
-
-As Edge Functions do Supabase usam também `GEMINI_API_KEY`, cadastrada como Secret no projeto. O arquivo `supabase/functions/analyze-resume/index.ts` utiliza `gemini-3.5-flash-lite` por enquanto, enquanto o backend Python usa `gemini-2.5-flash` por padrão.
-
-### `GET /health`
-
-Verifica se o serviço está iniciado.
-
-Exemplo:
-
-```powershell
-Invoke-RestMethod http://127.0.0.1:8000/health
-```
-
-Resposta esperada:
-
-```json
-{
-  "status": "ok",
-  "engine": "fastapi"
-}
-```
-
-### `POST /extract-pdf`
-
-Recebe um PDF como `multipart/form-data`.
-
-- Campo: `file`
-- Limite: 10 MB
-- Tipos aceitos: `application/pdf` ou `application/octet-stream`
-- Retorno: nome do arquivo, número de páginas e texto extraído
-
-```powershell
-curl.exe -F "file=@C:\caminho\curriculo.pdf" http://127.0.0.1:8000/extract-pdf
-```
-
-### `POST /analyze-resume`
-
-Recebe currículo e descrição da vaga em JSON.
-
-Campos esperados:
-
-- `resume_text`
-- `job_description`
-- `job_title` opcional
-- `job_url` opcional
-
-### `POST /adapt-resume`
-
-Recebe currículo e vaga e solicita uma adaptação baseada exclusivamente nas informações fornecidas.
-
-Campos esperados:
-
-- `resume_text`
-- `job_description`
-- `job_title` opcional
-- `matched_skills`
-- `missing_skills`
+- `GET /health` — status e modelo configurado.
+- `POST /extract-pdf` — extração de texto de PDF (`multipart/form-data`, limite de 10 MB).
+- `POST /analyze-resume` — análise comparativa currículo × vaga.
+- `POST /adapt-resume` — rascunho adaptado e `missing_prompts`.
+- `POST /adapt-resume/merge` — consolidação das respostas confirmadas.
+- `POST /adapt-resume/export` — exportação em Markdown.
+- `POST /adapt-resume/export-pdf` — geração de PDF via ReportLab.
+- Routers registrados em `app/routers/`: `career_chat` e `companies` (`/companies/me`, `/companies/me/jobs`, `/companies/me/messages`, etc.).
 
 ---
 
 ## Scripts disponíveis
 
-### Workspace raiz
-
-| Comando | Resultado |
+| Comando | Ação |
 |---|---|
 | `npm run frontend:install` | Instala dependências do frontend |
 | `npm run frontend:dev` | Inicia o Vite |
-| `npm run frontend:build` | Executa TypeScript e gera o build |
-| `npm run frontend:lint` | Executa o Oxlint no frontend |
-| `npm run frontend:preview` | Serve localmente o build de produção |
+| `npm run frontend:build` | Type-check e build de produção |
+| `npm run frontend:lint` | Executa o lint do frontend |
+| `npm run frontend:preview` | Pré-visualiza `frontend/dist/` |
 | `npm run backend:install` | Instala dependências Python no `.venv` |
 | `npm run backend:dev` | Inicia FastAPI com reload |
-| `npm run dev` | Alias para o frontend |
-| `npm run build` | Alias para o build do frontend |
-
-### Frontend
-
-Dentro de `frontend/`:
-
-```powershell
-npm run dev
-npm run build
-npm run lint
-npm run preview
-```
-
-### Backend
-
-Dentro de `backend/`:
-
-```powershell
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
 
 ---
 
 ## Qualidade e validação
 
-### Build do frontend
-
-```powershell
-npm run frontend:build
-```
-
-Esse comando executa a compilação TypeScript em modo projeto e o build Vite.
-
-### Lint do frontend
-
-```powershell
-npm run frontend:lint
-```
-
-### Health da API
-
-```powershell
-Invoke-RestMethod http://127.0.0.1:8000/health
-```
-
-### Checklist manual
-
-Antes de concluir uma alteração, verifique:
-
-- Login, logout e recuperação de senha.
-- Upload e leitura de PDF.
-- Análise com currículo salvo e currículo novo.
-- Navegação entre todas as rotas.
-- Sincronização e filtro de vagas.
-- Persistência de progresso das trilhas.
-- Leitura e exclusão de currículos no perfil.
-- Configuração correta de CORS.
-- Ausência de secrets no console, commits e logs.
+- Frontend: `cd frontend && npx tsc --noEmit && npm run build`
+- Backend: `cd backend && pytest -v`
+- API: `Invoke-RestMethod http://127.0.0.1:8000/health`
 
 ---
 
 ## Estrutura de dados
 
-### Currículos
-
-- `resumes` guarda metadados e texto extraído.
-- Arquivos PDF são armazenados no Storage.
-- O registro ativo pode ser referenciado pelo perfil.
-
-### Análises
-
-- `analyses` guarda o resultado associado ao usuário quando autenticado.
-- Os campos incluem título da vaga, descrição, pontuação, correspondências, lacunas e plano.
-
-### Vagas
-
-- `jobs` concentra vagas sincronizadas.
-- `external_id` evita duplicação entre sincronizações.
-- `last_seen_at` controla o ciclo de atualização.
-
-### Trilhas
-
-- Os dados principais das trilhas podem ser locais em `frontend/src/data/courses/`.
-- Tipos compartilhados ficam em `frontend/src/types/tracks.ts`.
-- O progresso autenticado é persistido em `track_progress`.
+- Currículos e análises ficam vinculados à usuária autenticada (`resumes`, `analyses`, Storage `resumes`).
+- Vagas usam `external_id` e `last_seen_at` para evitar duplicação na sincronização.
+- Trilhas combinam conteúdo modular em `frontend/src/data/courses/` com persistência de progresso em `track_progress`.
+- Dados empresariais ficam isolados por RLS (`owner_id` / vínculo com `companies`).
 
 ---
 
 ## Segurança e privacidade
 
-- Nenhum `.env`, `.env.*` ou secret real deve ser commitado.
-- Apenas `.env.example` deve permanecer versionado.
-- `.venv/`, `node_modules/`, `dist/` e `__pycache__/` devem permanecer ignorados pelo Git.
-- A `SUPABASE_SERVICE_ROLE_KEY` nunca deve ser exposta ao navegador.
-- A análise deve usar somente fatos fornecidos pela usuária.
-- Currículos e vagas devem ser enviados com consentimento explícito.
-- Chaves públicas podem ser usadas no frontend, mas devem estar protegidas por RLS.
-- Configure CORS com origens confiáveis, não use curingas em produção sem necessidade.
-- Valide limites de upload e tamanho de requisição.
+- Nunca comitar `.env`, `.env.*`, chaves reais ou `.venv/`.
+- Rotacione qualquer chave de API que tenha sido exposta em logs, prints ou conversas.
+- Manter `SUPABASE_SERVICE_ROLE_KEY` e `GEMINI_API_KEY` fora do bundle do frontend.
+- Restringir `CORS_ORIGINS` às origens reais em produção.
 
 ---
 
 ## Deploy
 
-### Frontend
-
-O frontend é uma aplicação Vite. Gere o artefato com:
-
-```powershell
-npm run frontend:build
-```
-
-O resultado será criado em `frontend/dist/`.
-
-Em hospedagens Apache, o arquivo `frontend/public/.htaccess` ajuda a redirecionar rotas de navegador para `index.html`. Confirme que o provedor permite e processa `.htaccess`.
-
-Configure no provedor:
-
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY`
-- Variáveis Firebase, caso utilizadas
-
-### Backend Python
-
-Publique o diretório `backend/` em um ambiente Python compatível com FastAPI e Uvicorn.
-
-Exemplo de inicialização:
-
-```powershell
-uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
-
-Configure:
-
-- `GEMINI_API_KEY`
-- `GEMINI_MODEL`
-- `CORS_ORIGINS` com os domínios reais do frontend
-- HTTPS na camada pública
-
-### Supabase
-
-1. Faça deploy das migrations.
-2. Verifique tabelas, bucket e RLS.
-3. Faça deploy das duas Edge Functions.
-4. Configure todos os Secrets no painel do projeto.
-5. Teste cada função em ambiente publicado.
+1. **Frontend:** gere `frontend/dist/` com `npm run frontend:build`, configure variáveis `VITE_*` no provedor e mantenha `frontend/public/.htaccess` para rotas SPA em Apache.
+2. **Backend:** publique `backend/` com Uvicorn e HTTPS, configurando `GEMINI_API_KEY`, `GEMINI_MODEL`, `CORS_ORIGINS` e variáveis Supabase.
+3. **Supabase:** confirme migrations, RLS, bucket `resumes`, Secrets e deploy das Edge Functions; atualize Site URL e Redirect URLs no Auth.
 
 ---
 
 ## Solução de problemas
 
-### O frontend não inicia
-
-```powershell
-npm run frontend:install
-npm run frontend:dev
-```
-
-Confirme que o diretório `frontend/node_modules/` foi criado e que `frontend/.env` existe.
-
-### Erro “Module not found”
-
-Execute a instalação a partir da raiz:
-
-```powershell
-npm run frontend:install
-```
-
-Evite manter duas instalações ou lockfiles inconsistentes.
-
-### Erro ao ativar o ambiente virtual no Windows
-
-Se o PowerShell bloquear scripts:
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\backend\.venv\Scripts\Activate.ps1
-```
-
-Isso altera apenas a sessão atual.
-
-### Supabase não inicializa no navegador
-
-Confira:
-
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY`
-- URL correta sem barra ou espaçamento inesperado
-- Políticas RLS que permitem a operação
-
-### PDF não é processado
-
-- Confirme que o arquivo é PDF.
-- Limite máximo: 10 MB.
-- PDFs escaneados podem não conter texto selecionável.
-- Permita inserção manual do texto como alternativa.
-- Confirme que `python-multipart` está instalado no backend.
-
-### Erro de CORS
-
-O backend lê `CORS_ORIGINS` e aceita uma lista separada por vírgulas. Inclua protocolo e porta exatos, por exemplo:
-
-```env
-CORS_ORIGINS=https://nisia.exemplo,http://localhost:5173
-```
-
-### Edge Function não responde
-
-Verifique:
-
-- Deploy da função.
-- Nome da função no `supabase.functions.invoke`.
-- Secret `GEMINI_API_KEY`.
-- Logs da função no Supabase.
-- Permissão de rede para o serviço externo.
-
-### Sincronização de vagas limitada
-
-A função `sync-jobs` evita sincronizar novamente dentro de 24 horas quando encontra uma sincronização recente.
-
-Para testes, aguarde o período ou revise o estado da tabela `jobs`.
+- **401 no Supabase REST:** confira `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` no `frontend/.env` e reinicie o Vite.
+- **Erro de conexão com `/career-chat` ou `/analyze-resume`:** confirme que o `uvicorn` está rodando na porta `8000` com o `.venv` ativo e que `VITE_API_URL` aponta para ele.
+- **CORS no FastAPI:** inclua protocolo, host e porta exatos em `CORS_ORIGINS`.
+- **`pytest` não encontra `app`:** rode dentro de `backend/` ou defina `PYTHONPATH` apontando para `backend/`.
+- **PowerShell bloqueia `.venv`:** use `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` na sessão atual.
 
 ---
 
 ## Contribuição
 
-1. Crie uma branch a partir da branch principal.
-2. Preserve a separação entre frontend, backend e Supabase.
-3. Não commit secrets, arquivos temporários ou builds.
-4. Mantenha tipos compartilhados coerentes no frontend.
-5. Atualize esta documentação quando adicionar rotas, serviços ou variáveis.
-6. Execute build, lint e health checks antes de abrir o merge.
-
-### Convenção de alterações
-
-- Commits pequenos e com objetivo único.
-- Nomes descritivos em português ou inglês.
-- Não misturar reorganização estrutural com mudança funcional não relacionada.
-- Documentar mudanças de schema em `supabase/migrations/`.
-
----
-
-## Licença
-
-Defina a licença oficial do projeto antes da distribuição pública.*** End Patch
-README.md
+1. Trabalhe em branch própria mantendo a separação entre `frontend/`, `backend/` e `supabase/`.
+2. Atualize este `README.md` quando adicionar rotas, endpoints, tabelas ou variáveis.
+3. Rode type-check, build e testes antes de abrir PR/merge.

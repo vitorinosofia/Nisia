@@ -17,17 +17,22 @@ def _normalize_model(raw_model: str, default: str = "") -> str:
     cleaned = raw_model.strip().strip('"').strip("'")
     if cleaned.startswith("models/"):
         cleaned = cleaned.removeprefix("models/")
-    return cleaned or default
+    return cleaned.strip() or default
 
 
 class Settings:
     gemini_api_key: str = _clean_env_value("GEMINI_API_KEY", "")
+    supabase_url: str = _clean_env_value("SUPABASE_URL", _clean_env_value("VITE_SUPABASE_URL", ""))
+    supabase_anon_key: str = _clean_env_value(
+        "SUPABASE_ANON_KEY",
+        _clean_env_value("VITE_SUPABASE_ANON_KEY", ""),
+    )
     gemini_model: str = _normalize_model(
         _clean_env_value("GEMINI_MODEL", "gemini-2.5-flash"),
         default="gemini-2.5-flash",
     )
     gemini_fallback_model: str = _normalize_model(
-        _clean_env_value("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash-lite"),
+        _clean_env_value("GEMINI_FALLBACK_MODEL", ""),
         default="",
     )
     cors_origins: list[str] = [

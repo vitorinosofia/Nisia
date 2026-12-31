@@ -4,7 +4,7 @@ import type { TrilhaCurso } from '../../../types/tracks';
 export const baseFrontendMeta: Omit<TrilhaCurso, 'modulos'> = {
   slug: 'base-frontend-web',
   codigo: '01',
-  tipo: 'Curso',
+  tipo: 'Trilha',
   area: 'Frontend',
   nivel: 'Iniciante',
   corCapa: 'orange',

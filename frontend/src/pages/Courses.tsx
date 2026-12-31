@@ -23,23 +23,30 @@ export function Cursos() {
   const [selectedArea, setSelectedArea] = useState('Todas');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     async function loadCourses() {
       setLoading(true);
+      setLoadError(false);
       let query = supabase.from('courses').select('*').order('created_at', { ascending: false });
       if (selectedArea !== 'Todas') {
         query = query.eq('category', selectedArea);
       }
       const { data, error } = await query;
-      if (!error && data) setCourses(data);
+      if (error) {
+        setLoadError(true);
+        setCourses([]);
+      } else {
+        setCourses(data ?? []);
+      }
       setLoading(false);
     }
-    loadCourses();
+    void loadCourses();
   }, [selectedArea]);
 
-  const filtered = courses.filter((c) =>
-    `${c.title} ${c.description ?? ''}`.toLowerCase().includes(search.toLowerCase())
+  const filtered = courses.filter((course) =>
+    `${course.title} ${course.description ?? ''}`.toLowerCase().includes(search.toLowerCase()),
   );
 
   return (
@@ -50,7 +57,7 @@ export function Cursos() {
         subtitle="Aprenda no seu ritmo com cursos que ajudam a desenvolver habilidades para o dia a dia."
         badgeText="Pratique novas habilidades"
         badgeColor="orange"
-        badgeIcon={<BookOpen className="w-4 h-4" />}
+        badgeIcon={<BookOpen className="w-4 h-4" aria-hidden="true" />}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-6 lg:gap-8 items-start">
@@ -67,22 +74,33 @@ export function Cursos() {
             {loading ? 'Carregando cursos...' : `${filtered.length} cursos encontrados`}
           </p>
 
+          {!loading && loadError && (
+            <div className="mb-5 rounded-[16px] border border-[#8E213C]/30 bg-[#FCE9EB] p-5 text-sm font-bold text-[#8E213C]">
+              Não foi possível carregar os cursos agora. Tente atualizar a página.
+            </div>
+          )}
+
+          {!loading && !loadError && filtered.length === 0 && (
+            <div className="mb-5 rounded-[16px] border border-[#DACECA] bg-[#FFFDFA] p-5 text-sm font-bold text-[#57454F]">
+              Nenhum curso cadastrado nesta área.
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
-            {filtered.map((course, idx) => (
+            {filtered.map((course, index) => (
               <CatalogCard
                 key={course.id}
-                index={idx}
+                index={index}
                 tagLabel="Curso"
                 category={course.category}
                 meta={`${course.level} · ${course.duration}`}
                 title={course.title}
                 description={course.description ?? ''}
-                icon={<BookOpen className="w-4 h-4" />}
+                icon={<BookOpen className="w-4 h-4" aria-hidden="true" />}
                 actionLabel="Ver curso"
                 href={course.course_url}
               />
             ))}
-
             <RecommendationCard />
           </div>
         </section>

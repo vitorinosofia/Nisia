@@ -42,6 +42,9 @@ const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const SAMPLE_JOB_DESCRIPTION =
   'Desenvolvedora Front-end Júnior · Nível júnior\nConstruir interfaces responsivas com React, TypeScript e Tailwind CSS, consumir APIs REST e versionar código com Git.';
 
+const FOCUS_RING =
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6B0F62]';
+
 function extractApiErrorMessage(rawMsg: string, fallback: string): string {
   if (!rawMsg) return fallback;
   if (rawMsg === 'Failed to fetch') {
@@ -58,7 +61,7 @@ function extractApiErrorMessage(rawMsg: string, fallback: string): string {
       if (parsed.detail) return String(parsed.detail);
       if (parsed.error) return String(parsed.error);
     } catch {
-      // Mantém mensagem original se não for JSON válido
+      // Mantém a mensagem original se não houver JSON válido
     }
   }
 
@@ -295,9 +298,6 @@ export function Analise() {
   return (
     <div className="w-full max-w-[1312px] mx-auto px-5 lg:px-0 py-6 sm:py-10 space-y-8 sm:space-y-10 overflow-x-clip">
       <header className="space-y-2">
-        <p className="text-[11px] sm:text-[12px] font-extrabold uppercase tracking-[0.09em] text-[#6B0F62]">
-          Área logada / Análise
-        </p>
         <h1 className="text-[35px] sm:text-[46px] lg:text-[57px] font-extrabold text-[#6B0F62] leading-[1.08] tracking-[-0.03em] lg:tracking-[-0.05em]">
           Análise de compatibilidade
         </h1>
@@ -306,15 +306,24 @@ export function Analise() {
         </p>
       </header>
 
-      <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
+      <form onSubmit={handleSubmit} noValidate className="space-y-5 sm:space-y-6">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
-          <section className="bg-[#FFFDFA] border border-[#1F1F1F] rounded-[20px] p-5 sm:p-7 flex flex-col justify-between gap-4">
+          <section
+            aria-labelledby="card-01-title"
+            className="bg-[#FFFDFA] border border-[#1F1F1F] rounded-[20px] p-5 sm:p-7 flex flex-col justify-between gap-4"
+          >
             <div className="space-y-4">
               <div className="flex items-center gap-3">
-                <span className="inline-flex items-center justify-center w-8 h-7 rounded-[8px] bg-[#F78AD0] border border-[#1F1F1F] text-[12px] font-extrabold text-[#251823] shrink-0">
+                <span
+                  aria-hidden="true"
+                  className="inline-flex items-center justify-center w-8 h-7 rounded-[8px] bg-[#F78AD0] border border-[#1F1F1F] text-[12px] font-extrabold text-[#251823] shrink-0"
+                >
                   01
                 </span>
-                <h2 className="text-[20px] sm:text-[23px] font-extrabold text-[#251823] leading-tight">
+                <h2
+                  id="card-01-title"
+                  className="text-[20px] sm:text-[23px] font-extrabold text-[#251823] leading-tight"
+                >
                   Seu currículo
                 </h2>
               </div>
@@ -332,7 +341,7 @@ export function Analise() {
                     id="saved-resume"
                     value={selectedResumeId}
                     onChange={(e) => handleSelectSaved(e.target.value)}
-                    className="nisia-input text-[13px]"
+                    className={`nisia-input text-[13px] ${FOCUS_RING}`}
                   >
                     <option value="">Enviar novo PDF ou colar texto</option>
                     {savedResumes.map((r) => (
@@ -344,8 +353,12 @@ export function Analise() {
                 </div>
               )}
 
-              <label className="block border border-dashed border-[#6B0F62]/60 rounded-[14px] px-4 py-6 sm:py-7 text-center cursor-pointer bg-[#FAF6F0]/60 hover:bg-[#F4E7F1]/50 transition-colors">
+              <label
+                htmlFor="resume-pdf-upload"
+                className={`block border border-dashed border-[#6B0F62]/60 rounded-[14px] px-4 py-6 sm:py-7 text-center cursor-pointer bg-[#FAF6F0]/60 hover:bg-[#F4E7F1]/50 transition-colors ${FOCUS_RING}`}
+              >
                 <input
+                  id="resume-pdf-upload"
                   type="file"
                   accept="application/pdf,.pdf"
                   onChange={handleFileChange}
@@ -374,12 +387,12 @@ export function Analise() {
                   value={linkedinUrl}
                   onChange={(e) => setLinkedinUrl(e.target.value)}
                   placeholder="Link do seu perfil no LinkedIn (opcional)"
-                  className="w-full bg-[#FFFDFA] text-[#251823] placeholder:text-[#57454F] border border-[#DACECA] rounded-[12px] pl-10 pr-3.5 py-2.5 text-[13px] focus:outline-none focus:border-[#6B0F62]"
+                  className={`w-full bg-[#FFFDFA] text-[#251823] placeholder:text-[#57454F] border border-[#DACECA] rounded-[12px] pl-10 pr-3.5 py-2.5 text-[13px] focus:outline-none focus:border-[#6B0F62] ${FOCUS_RING}`}
                 />
               </div>
             </div>
 
-            <div className="space-y-2.5 pt-1">
+            <div className="space-y-2.5 pt-1" aria-live="polite">
               {extractionStatus === 'extracting' && (
                 <div className="rounded-[12px] bg-[#F4E7F1] px-3.5 py-2.5 text-[12px] font-bold text-[#6B0F62]">
                   Extraindo texto do PDF...
@@ -402,8 +415,10 @@ export function Analise() {
 
               <button
                 type="button"
+                aria-expanded={showTextEditor}
+                aria-controls="resume-text"
                 onClick={() => setShowTextEditor((prev) => !prev)}
-                className="inline-flex items-center gap-1 text-[12px] font-bold text-[#6B0F62] hover:underline"
+                className={`inline-flex items-center gap-1 text-[12px] font-bold text-[#6B0F62] hover:underline rounded ${FOCUS_RING}`}
               >
                 <span>
                   {showTextEditor
@@ -411,9 +426,9 @@ export function Analise() {
                     : 'Colar ou revisar texto do currículo'}
                 </span>
                 {showTextEditor ? (
-                  <ChevronUp className="w-3.5 h-3.5" />
+                  <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
                 ) : (
-                  <ChevronDown className="w-3.5 h-3.5" />
+                  <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
                 )}
               </button>
 
@@ -436,21 +451,30 @@ export function Analise() {
                       }
                     }}
                     placeholder="Cole aqui o conteúdo do seu currículo..."
-                    className="nisia-input text-[13px] resize-y"
+                    className={`nisia-input text-[13px] resize-y ${FOCUS_RING}`}
                   />
                 </div>
               )}
             </div>
           </section>
 
-          <section className="bg-[#FFFDFA] border border-[#1F1F1F] rounded-[20px] p-5 sm:p-7 flex flex-col justify-between gap-4">
+          <section
+            aria-labelledby="card-02-title"
+            className="bg-[#FFFDFA] border border-[#1F1F1F] rounded-[20px] p-5 sm:p-7 flex flex-col justify-between gap-4"
+          >
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-3">
-                  <span className="inline-flex items-center justify-center w-8 h-7 rounded-[8px] bg-[#9CC322] border border-[#1F1F1F] text-[12px] font-extrabold text-[#251823] shrink-0">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex items-center justify-center w-8 h-7 rounded-[8px] bg-[#9CC322] border border-[#1F1F1F] text-[12px] font-extrabold text-[#251823] shrink-0"
+                  >
                     02
                   </span>
-                  <h2 className="text-[20px] sm:text-[23px] font-extrabold text-[#251823] leading-tight">
+                  <h2
+                    id="card-02-title"
+                    className="text-[20px] sm:text-[23px] font-extrabold text-[#251823] leading-tight"
+                  >
                     A vaga que você quer
                   </h2>
                 </div>
@@ -479,7 +503,7 @@ export function Analise() {
                     value={jobTitle}
                     onChange={(e) => setJobTitle(e.target.value)}
                     placeholder="Ex.: Desenvolvedora Front-end Júnior"
-                    className="nisia-input text-[13px]"
+                    className={`nisia-input text-[13px] ${FOCUS_RING}`}
                   />
                 </div>
                 <div>
@@ -495,7 +519,7 @@ export function Analise() {
                     value={jobUrl}
                     onChange={(e) => setJobUrl(e.target.value)}
                     placeholder="https://..."
-                    className="nisia-input text-[13px]"
+                    className={`nisia-input text-[13px] ${FOCUS_RING}`}
                   />
                 </div>
               </div>
@@ -515,7 +539,7 @@ export function Analise() {
                         setJobDescription('');
                         setIsUsingSample(false);
                       }}
-                      className="text-[11px] font-bold text-[#57454F] hover:text-[#6B0F62] underline"
+                      className={`text-[11px] font-bold text-[#57454F] hover:text-[#6B0F62] underline rounded ${FOCUS_RING}`}
                     >
                       Limpar exemplo
                     </button>
@@ -531,7 +555,7 @@ export function Analise() {
                     setIsUsingSample(false);
                   }}
                   placeholder="Cole aqui o título, requisitos e atividades da vaga..."
-                  className="w-full bg-transparent text-[13px] sm:text-[14px] text-[#251823] leading-[1.45] focus:outline-none resize-y"
+                  className={`w-full bg-transparent text-[13px] sm:text-[14px] text-[#251823] leading-[1.45] resize-y ${FOCUS_RING}`}
                 />
               </div>
             </div>
@@ -547,6 +571,7 @@ export function Analise() {
         {errorMsg && (
           <div
             role="alert"
+            aria-live="assertive"
             className="flex items-center gap-2.5 rounded-[14px] px-4 py-3 text-[13px] font-bold bg-[#FCEBD9] text-[#6D310D] border border-[#6D310D]/25"
           >
             <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -555,13 +580,14 @@ export function Analise() {
         )}
 
         <div className="bg-[#F4E7F1] border border-[#DACECA] rounded-[18px] px-5 py-4 sm:px-6 sm:py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <label className="flex items-start gap-3 cursor-pointer">
+          <label htmlFor="consent-checkbox" className="flex items-start gap-3 cursor-pointer">
             <input
+              id="consent-checkbox"
               type="checkbox"
               checked={consent}
               onChange={(e) => setConsent(e.target.checked)}
               required
-              className="mt-0.5 w-4 h-4 rounded accent-[#6B0F62] shrink-0"
+              className={`mt-0.5 w-4 h-4 rounded accent-[#6B0F62] shrink-0 ${FOCUS_RING}`}
             />
             <span className="text-[12px] sm:text-[13px] leading-[1.4]">
               <strong className="font-extrabold text-[#251823] block">
@@ -569,7 +595,7 @@ export function Analise() {
               </strong>
               <span className="text-[#57454F]">
                 Saiba como seus dados são usados no{' '}
-                <Link to="/perfil" className="underline hover:text-[#6B0F62]">
+                <Link to="/perfil" className={`underline hover:text-[#6B0F62] rounded ${FOCUS_RING}`}>
                   Aviso de Privacidade
                 </Link>
                 .
@@ -580,7 +606,7 @@ export function Analise() {
           <button
             type="submit"
             disabled={submitting || extractionStatus === 'extracting'}
-            className="nisia-btn-primary w-full sm:w-auto shrink-0 disabled:opacity-50"
+            className={`nisia-btn-primary w-full sm:w-auto shrink-0 disabled:opacity-50 ${FOCUS_RING}`}
           >
             <span>{submitting ? 'Analisando...' : 'Analisar compatibilidade'}</span>
             <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
@@ -609,7 +635,11 @@ export function Analise() {
             <div>
               <Link
                 to="/curriculo/montar"
-                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-[#FFFDFA] text-[#251823] border border-[#1F1F1F] rounded-full px-5 text-[13px] font-bold hover:bg-[#FAF6F0] transition-colors"
+                state={{
+                  returnTo: '/analise',
+                  goal: jobTitle.trim() || undefined,
+                }}
+                className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-[#FFFDFA] text-[#251823] border border-[#1F1F1F] rounded-full px-5 text-[13px] font-bold hover:bg-[#FAF6F0] transition-colors ${FOCUS_RING}`}
               >
                 <span>Montar meu currículo</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -629,7 +659,8 @@ export function Analise() {
             <div>
               <Link
                 to="/curriculo/adaptar"
-                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-[#FFFDFA] text-[#251823] border border-[#1F1F1F] rounded-full px-5 text-[13px] font-bold hover:bg-[#FAF6F0] transition-colors"
+                state={{ returnTo: '/analise' }}
+                className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-[#FFFDFA] text-[#251823] border border-[#1F1F1F] rounded-full px-5 text-[13px] font-bold hover:bg-[#FAF6F0] transition-colors ${FOCUS_RING}`}
               >
                 <span>Adaptar currículo à vaga</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />

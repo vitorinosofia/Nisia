@@ -1,13 +1,21 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { consumePendingRedirect } from '../lib/pendingRedirect';
 import { AuthEditorialPanel } from '../components/AuthEditorialPanel';
 
 type AuthMode = 'login' | 'signup';
 
+interface LocationFromState {
+  pathname?: string;
+  search?: string;
+  state?: unknown;
+}
+
 export function Auth() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialMode: AuthMode = searchParams.get('modo') === 'cadastro' ? 'signup' : 'login';
 
@@ -23,6 +31,28 @@ export function Auth() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
+  function resolvePostLoginRedirect() {
+    const stored = consumePendingRedirect();
+    if (stored) {
+      navigate(`${stored.pathname}${stored.search ?? ''}`, {
+        replace: true,
+        state: stored.state,
+      });
+      return;
+    }
+
+    const stateFrom = (location.state as { from?: LocationFromState } | null)?.from;
+    if (stateFrom?.pathname?.startsWith('/')) {
+      navigate(`${stateFrom.pathname}${stateFrom.search ?? ''}`, {
+        replace: true,
+        state: stateFrom.state,
+      });
+      return;
+    }
+
+    navigate('/perfil', { replace: true });
+  }
+
   useEffect(() => {
     setMode(searchParams.get('modo') === 'cadastro' ? 'signup' : 'login');
 
@@ -37,6 +67,30 @@ export function Auth() {
       );
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    let active = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (active && data.session) {
+        resolvePostLoginRedirect();
+      }
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (active && event === 'SIGNED_IN' && session) {
+        resolvePostLoginRedirect();
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function switchMode(next: AuthMode) {
     setErrorMsg(null);
@@ -54,7 +108,7 @@ export function Auth() {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/perfil`,
+          redirectTo: `${window.location.origin}/entrar`,
           queryParams: {
             prompt: 'select_account',
           },
@@ -124,7 +178,7 @@ export function Auth() {
           sessionStorage.removeItem('nisia_session_only');
         }
 
-        navigate('/perfil');
+        resolvePostLoginRedirect();
         return;
       }
 
@@ -132,7 +186,7 @@ export function Auth() {
         email: email.trim(),
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/perfil`,
+          emailRedirectTo: `${window.location.origin}/entrar`,
           data: {
             full_name: fullName.trim() || null,
           },
@@ -157,7 +211,7 @@ export function Auth() {
         return;
       }
 
-      navigate('/perfil');
+      resolvePostLoginRedirect();
     } catch (err) {
       const raw = err instanceof Error ? err.message : '';
       if (raw.toLowerCase().includes('email not confirmed')) {

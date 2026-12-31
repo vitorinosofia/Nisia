@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
   Briefcase,
   Check,
@@ -220,7 +221,6 @@ export function Perfil() {
 
   return (
     <div className="w-full max-w-[1312px] mx-auto px-5 lg:px-0 py-6 sm:py-10 space-y-8">
-      {/* Cabeçalho idêntico ao print Dados do perfil */}
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-2">
           <Link
@@ -241,6 +241,12 @@ export function Perfil() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <Link to="/minhas-candidaturas" className="nisia-btn-secondary">
+            <Briefcase className="w-3.5 h-3.5 text-[#6B0F62]" />
+            <span>Minhas candidaturas</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+
           <button
             type="button"
             onClick={() => setEditing((prev) => !prev)}
@@ -277,19 +283,15 @@ export function Perfil() {
         </div>
       )}
 
-      {/* Dois cartões principais idênticos ao print */}
       <form onSubmit={handleSaveProfile} className="space-y-5">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
-          {/* Cartão 1: Dados pessoais */}
           <section className="bg-[#FFFDFA] border border-[#1F1F1F] rounded-[20px] p-6 sm:p-7 space-y-5">
             <div className="space-y-2">
               <div className="flex items-center gap-3">
                 <span className="w-8 h-8 rounded-[10px] bg-[#F78AD0] border border-[#1F1F1F]/20 inline-flex items-center justify-center text-[#6B0F62]">
                   <User className="w-4 h-4" />
                 </span>
-                <h2 className="text-[20px] font-extrabold text-[#251823]">
-                  Dados pessoais
-                </h2>
+                <h2 className="text-[20px] font-extrabold text-[#251823]">Dados pessoais</h2>
               </div>
               <p className="text-[13px] text-[#57454F]">
                 Informações usadas para identificar sua conta.
@@ -315,14 +317,11 @@ export function Perfil() {
 
               <div className="border-t border-[#DACECA] pt-4">
                 <p className="text-[12px] text-[#57454F]">E-mail</p>
-                <p className="text-[15px] font-extrabold text-[#251823] mt-0.5">
-                  {userEmail}
-                </p>
+                <p className="text-[15px] font-extrabold text-[#251823] mt-0.5">{userEmail}</p>
               </div>
             </div>
           </section>
 
-          {/* Cartão 2: Preferências profissionais */}
           <section className="bg-[#FFFDFA] border border-[#1F1F1F] rounded-[20px] p-6 sm:p-7 space-y-5">
             <div className="space-y-2">
               <div className="flex items-center gap-3">
@@ -389,7 +388,6 @@ export function Perfil() {
         )}
       </form>
 
-      {/* Bloco de Currículo & LinkedIn vinculado à conta (alimenta Análise e Vagas) */}
       <section className="bg-[#FFFDFA] border border-[#DACECA] rounded-[20px] p-6 sm:p-7 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -397,11 +395,19 @@ export function Perfil() {
               Currículo e LinkedIn da conta
             </h2>
             <p className="text-[13px] text-[#57454F]">
-              Deixe seu currículo salvo aqui para usar direto na análise de compatibilidade e direcionar suas vagas.
+              Deixe seu currículo salvo aqui para usar direto na análise de compatibilidade e
+              direcionar suas vagas.
             </p>
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <Link
+              to="/minhas-candidaturas"
+              className="nisia-btn-secondary"
+            >
+              <span>Minhas candidaturas</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
             <Link
               to="/vagas"
               state={profile.target_role ? { suggestedRole: profile.target_role } : undefined}
@@ -460,19 +466,16 @@ export function Perfil() {
               Enviar PDF
             </button>
 
-           
-<Link
-  to="/curriculo/criar"
-  className="inline-flex items-center gap-2 rounded-full border border-[#DACECA] bg-[#FFFDFA] px-4 py-2.5 text-xs font-extrabold text-[#251823] hover:bg-[#F4E7F1]"
->
-  <FileText className="w-4 h-4" />
-  <span>Montar currículo aqui</span>
-  <ArrowUpRight className="w-3.5 h-3.5" />
-</Link>
-
+            <Link
+              to="/curriculo/criar"
+              className="inline-flex items-center gap-2 rounded-full border border-[#DACECA] bg-[#FFFDFA] px-4 py-2.5 text-xs font-extrabold text-[#251823] hover:bg-[#F4E7F1]"
+            >
+              <FileText className="w-4 h-4" />
+              <span>Montar currículo aqui</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
 
-         
           {resumeMode === 'pdf' && (
             <label className="block space-y-1">
               <span className="text-[12px] font-extrabold text-[#251823]">
